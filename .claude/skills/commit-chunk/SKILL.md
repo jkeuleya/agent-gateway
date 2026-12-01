@@ -14,6 +14,19 @@ The history must tell a clear story of how the project was built.
 - Not one commit per file, not one commit per tiny edit, not everything at once.
 - Only commit code that builds and whose tests pass.
 
+## Tests are mandatory
+Every chunk that adds or changes behavior ships with automated tests in the
+same commit. No exceptions, even for small changes.
+- New code: tests for the normal path **and** the error paths (invalid
+  input, limits, failures of dependencies).
+- Bug fix: first a test that reproduces the bug, then the fix.
+- Tests run offline and for free: fake external services (LLM, network,
+  database) with in-repo fakes, unless the test is explicitly an
+  integration test that the README documents how to run.
+- Go: `go test ./...` next to the code (`*_test.go`). Python: `pytest`
+  in `agent/tests/`.
+- Only config or docs changes may skip tests; say so explicitly to the user.
+
 ## How
 0. Make sure the docs are up to date (`update-docs` skill); they go in the
    same commit as the code they describe.

@@ -25,7 +25,8 @@ unchecked item and tick it when done.
 1. **Explain every change.** After creating or modifying any file, follow the
    `explain-change` skill. Never skip it, even for small edits.
 2. **Commit by logical chunk.** When a coherent unit of work is done and works,
-   follow the `commit-chunk` skill. Not one commit per file, not one giant commit.
+   follow the `commit-chunk` skill. Every behavior change ships with automated
+   tests in the same commit (see that skill). Not one commit per file, not one giant commit.
 3. **Keep docs in sync.** Every change updates the related docs (always check
    `README.md`), following the `update-docs` skill, in the same commit as the code.
    Claude owns this `CLAUDE.md` and keeps it accurate as the project evolves.
