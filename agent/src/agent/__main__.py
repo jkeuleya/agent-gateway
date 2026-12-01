@@ -14,6 +14,7 @@ import os
 import anthropic
 
 from agent.claude import DEFAULT_MODEL, ClaudeLLM
+from agent.logs import setup_logging
 from agent.server import create_server
 
 log = logging.getLogger("agent")
@@ -27,10 +28,7 @@ async def serve(address: str, model: str) -> None:
 
 
 def main() -> None:
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
-    )
+    setup_logging()
     asyncio.run(
         serve(
             os.environ.get("AGENT_ADDRESS", "127.0.0.1:50051"),

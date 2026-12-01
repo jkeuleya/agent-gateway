@@ -89,5 +89,25 @@ start and end, per turn of the loop, per Claude call (model, attempt,
 retries and failures. They record names and counts only, never message text
 or tool arguments.
 
+### RAG
+
+The `agent/src/agent/rag/` package indexes and searches the documentation
+corpus (this repository's own Markdown docs):
+
+| Module | Role |
+|---|---|
+| `chunking.py` | Splits Markdown into chunks: one per section, cut between paragraphs past 1500 characters; code fences stay whole. Each chunk keeps its source file and heading, for citations. |
+| `embedding.py` | `Embedder` interface and `FastEmbedder`, a local fastembed model (`BAAI/bge-small-en-v1.5`, 384 dimensions). Queries and passages are encoded differently, as the model expects. |
+| `store.py` | `ChunkStore` in Postgres + pgvector: a `chunks` table with an HNSW index, atomic corpus replacement, and search by cosine distance. |
+| `ingest.py` | Command line: `python -m agent.rag.ingest PATH...` loads Markdown files and directories into the store. |
+
+Postgres runs from `compose.yaml` (image `pgvector/pgvector:pg18`) on
+`127.0.0.1:55432`; `DATABASE_URL` overrides the address. Ingestion replaces
+the whole corpus in one transaction, so a search never sees a half-loaded
+corpus and deleted files leave no stale chunks.
+
 Tests (`agent/tests/`) use a scripted fake LLM, a fake Anthropic client and
-a real gRPC server on localhost, so they need no network or API key.
+a real gRPC server on localhost, so they need no network or API key. RAG
+tests use a fake keyword-count embedder; the store tests need Postgres and
+are skipped unless `DATABASE_URL` is set. Each one runs in a throwaway
+database.

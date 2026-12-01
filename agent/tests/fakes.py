@@ -1,6 +1,6 @@
-"""A scripted LLM, so tests run without network or API key.
+"""Test doubles, so tests run without network, API key or model download.
 
-A scripted event that is an exception is raised instead of yielded.
+`FakeLLM`: a scripted event that is an exception is raised instead of yielded.
 """
 
 from collections.abc import AsyncIterator, Sequence
@@ -38,3 +38,20 @@ class FakeLLM:
     ) -> FakeConversation:
         self.conversation = FakeConversation(self.turns, messages, tools)
         return self.conversation
+
+
+class FakeEmbedder:
+    """Embeds text as keyword counts: (cats, dogs, 1). Deterministic, instant."""
+
+    dimension = 3
+
+    def embed_passages(self, texts: Sequence[str]) -> list[list[float]]:
+        return [self._vector(t) for t in texts]
+
+    def embed_query(self, text: str) -> list[float]:
+        return self._vector(text)
+
+    @staticmethod
+    def _vector(text: str) -> list[float]:
+        words = text.lower()
+        return [float(words.count("cat")), float(words.count("dog")), 1.0]

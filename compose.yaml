@@ -1,0 +1,22 @@
+# Local development services: `docker compose up -d`.
+services:
+  postgres:
+    # Postgres with the pgvector extension, for the RAG chunk store.
+    image: pgvector/pgvector:pg18
+    environment:
+      # Local-only credentials; the port is bound to localhost.
+      POSTGRES_USER: agent
+      POSTGRES_PASSWORD: agent
+      POSTGRES_DB: agent
+    ports:
+      # 55432 on the host avoids clashing with a locally installed Postgres.
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "agent"]
+      interval: 2s
+      retries: 15
+
+volumes:
+  pgdata:

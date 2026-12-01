@@ -16,9 +16,15 @@ unchecked item and tick it when done.
 - Go is installed in `~/.local/go/bin` (may not be on `PATH`).
 - Agent package `agent/src/agent/`: `llm.py` (provider-neutral types and
   interfaces), `loop.py` (agent loop), `server.py` (gRPC servicer),
-  `claude.py` (Claude adapter, Anthropic SDK), `__main__.py` (`python -m agent`).
-  Tests in `agent/tests/` use the scripted `FakeLLM` from `tests/fakes.py` and a
-  fake Anthropic client in `test_claude.py`; never call the real API in tests.
+  `claude.py` (Claude adapter, Anthropic SDK), `logs.py` (console log setup),
+  `__main__.py` (`python -m agent`), `rag/` (chunking, local fastembed
+  embeddings, pgvector store, `python -m agent.rag.ingest`).
+  Tests in `agent/tests/` use the scripted `FakeLLM` and `FakeEmbedder` from
+  `tests/fakes.py` and a fake Anthropic client in `test_claude.py`; never call
+  the real API in tests.
+- Postgres + pgvector: `docker compose up -d --wait`, on `127.0.0.1:55432`
+  (5432 is taken by a local Postgres). DB tests skip unless `DATABASE_URL`
+  is set: `DATABASE_URL=postgresql://agent:agent@127.0.0.1:55432/agent`.
 - Real Claude calls cost money: ask the user before running the agent live.
 - Build/check: `cd gateway && go build ./... && go vet ./...`;
   `cd agent && uv sync && uv run pytest`.

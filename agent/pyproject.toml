@@ -5,8 +5,11 @@ description = "Agent loop and RAG service behind the agent-gateway"
 requires-python = ">=3.14"
 dependencies = [
     "anthropic>=2.16.0",
+    "fastembed>=0.9.1",
     "grpcio>=1.86.0",
+    "pgvector>=0.5.1",
     "protobuf>=7.36.2",
+    "psycopg[binary]>=3.3.9",
 ]
 
 [build-system]

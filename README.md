@@ -56,7 +56,16 @@ make proto                         # lint the contract, regenerate Go and Python
 (cd agent && uv sync)              # install the agent's dependencies
 (cd agent && uv run pytest)        # run the agent's tests (no API key needed)
 (cd agent && uv run python -m agent)  # serve the agent on 127.0.0.1:50051 (calls Claude)
+docker compose up -d --wait        # start Postgres + pgvector on 127.0.0.1:55432
+uv run --project agent python -m agent.rag.ingest README.md docs  # index the docs
 ```
+
+The RAG corpus is this repository's own documentation. Ingestion splits it
+into chunks, embeds them locally with fastembed (`BAAI/bge-small-en-v1.5`,
+downloaded once, no API key) and replaces the chunks stored in Postgres. The
+database tests are skipped unless `DATABASE_URL` is set; with Postgres
+running, run them with
+`DATABASE_URL=postgresql://agent:agent@127.0.0.1:55432/agent uv run pytest`.
 
 Running the agent for real calls the Claude API, which is billed. Credentials:
 either sign in once with the [`ant` CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)
