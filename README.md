@@ -1,0 +1,54 @@
+# agent-gateway
+
+A production-minded platform for running LLM agents: a **Go gateway** handles
+traffic, concurrency, and observability, while **Python services** handle the
+AI side: agent loop, retrieval-augmented generation (RAG), and evaluation.
+
+The demo use case is a question-answering assistant over technical
+documentation that cites its sources and calls tools.
+
+> **Status:** work in progress. See the [roadmap](#roadmap).
+
+## Why this project
+
+Prototyping an agent in a notebook is easy. Running one reliably is not. This
+project focuses on the parts that matter in production:
+
+- **Streaming** responses to clients (Server-Sent Events)
+- **Resilience**: timeouts, retries, cancellation, rate limiting
+- **Concurrency**: parallel tool calls
+- **Observability**: latency, token cost, and tool failure metrics
+- **Measured quality**: an evaluation harness instead of "it looks right"
+
+## Architecture
+
+```mermaid
+flowchart LR
+    C[Client] -- HTTP + SSE --> G[Go gateway]
+    G -- gRPC --> A[Python agent service]
+    G --> T[Tools]
+    A --> R[(Postgres + pgvector)]
+    A --> L[LLM provider]
+    G --> M[Prometheus / OpenTelemetry]
+```
+
+| Component | Language | Responsibility |
+|---|---|---|
+| `gateway/` | Go | Public API, SSE streaming, auth, rate limiting, orchestration, tool execution, metrics |
+| `agent/` | Python | Agent loop (plan, call tools, observe), RAG pipeline, LLM calls |
+| `eval/` | Python | Evaluation datasets and scoring (faithfulness, tool accuracy, latency) |
+| `proto/` | Protobuf | gRPC contract between the gateway and the agent service |
+
+## Tech stack
+
+Go · Python · gRPC · Postgres + pgvector · Redis · Prometheus · OpenTelemetry · Docker Compose
+
+## Roadmap
+
+- [ ] Repository skeleton and gRPC contract
+- [ ] Python agent service with RAG
+- [ ] Go gateway with SSE streaming and timeouts
+- [ ] Parallel tool execution and rate limiting
+- [ ] Metrics and tracing
+- [ ] Evaluation harness and results
+- [ ] One-command setup with Docker Compose
