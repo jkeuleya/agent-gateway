@@ -5,6 +5,17 @@ in front of Python AI services (agent loop, RAG, evaluation harness), talking ov
 Project overview and progress: see the roadmap in `README.md`; work on the first
 unchecked item and tick it when done.
 
+## Key facts
+
+- Layout: `proto/` (contract), `gateway/` (Go module
+  `github.com/jkeuleya/agent-gateway/gateway`), `agent/` (Python, uv, src layout),
+  `docs/` (architecture + ADRs).
+- Contract: one bidirectional stream `AgentService.Run`; the gateway executes tools
+  (ADR 0001). After editing `proto/`, run `make proto` (buf in Docker) and commit
+  the generated code in `gateway/gen/` and `agent/src/agentgateway/`.
+- Go is installed in `~/.local/go/bin` (may not be on `PATH`).
+- Build/check: `cd gateway && go build ./... && go vet ./...`; `cd agent && uv sync`.
+
 ## Always-on rules
 
 1. **Explain every change.** After creating or modifying any file, follow the

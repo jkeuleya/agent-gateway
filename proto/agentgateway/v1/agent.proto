@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package agentgateway.v1;
+
+// AgentService runs one agent turn: it answers a question, possibly after
+// calling tools.
+//
+// The stream is bidirectional because tools are executed by the gateway, not
+// by the agent. The agent streams text and tool call requests; the gateway
+// runs the requested tools (in parallel) and sends their results back on the
+// same stream, until the agent sends RunCompleted.
+//
+// Failures are reported with standard gRPC status codes, not in messages.
+service AgentService {
+  rpc Run(stream RunRequest) returns (stream RunResponse);
+}
+
+// RunRequest is sent by the gateway. The first message must be a StartRun;
+// every following one is a ToolResults answering a previous ToolCalls.
+message RunRequest {
+  oneof payload {
+    StartRun start = 1;
+    ToolResults tool_results = 2;
+  }
+}
+
+// StartRun opens a run.
+message StartRun {
+  // Gateway-generated identifier, used to correlate logs and traces.
+  string run_id = 1;
+  // Conversation so far; the last message is the user's question.
+  repeated Message messages = 2;
+  // Tools the gateway can execute for this run.
+  repeated ToolDefinition tools = 3;
+}
+
+message Message {
+  Role role = 1;
+  string content = 2;
+}
+
+enum Role {
+  ROLE_UNSPECIFIED = 0;
+  ROLE_USER = 1;
+  ROLE_ASSISTANT = 2;
+}
+
+message ToolDefinition {
+  string name = 1;
+  string description = 2;
+  // JSON Schema of the tool arguments, as sent to the LLM.
+  string input_schema_json = 3;
+}
+
+// ToolResults answers one ToolCalls message, with one result per call.
+message ToolResults {
+  repeated ToolResult results = 1;
+}
+
+message ToolResult {
+  // Matches ToolCall.call_id.
+  string call_id = 1;
+  oneof outcome {
+    string output_json = 2;
+    // A tool failure is returned to the agent so the LLM can react to it.
+    string error = 3;
+  }
+}
+
+// RunResponse is sent by the agent.
+message RunResponse {
+  oneof event {
+    TextDelta text_delta = 1;
+    ToolCalls tool_calls = 2;
+    RunCompleted completed = 3;
+  }
+}
+
+// TextDelta is a chunk of the answer, forwarded to the client as it arrives.
+message TextDelta {
+  string text = 1;
+}
+
+// ToolCalls asks the gateway to run tools. Calls in one message are
+// independent and may run in parallel.
+message ToolCalls {
+  repeated ToolCall calls = 1;
+}
+
+message ToolCall {
+  string call_id = 1;
+  string name = 2;
+  string arguments_json = 3;
+}
+
+// RunCompleted is the last message of a successful run.
+message RunCompleted {
+  repeated Citation citations = 1;
+  Usage usage = 2;
+}
+
+// Citation points to a documentation chunk the answer relies on.
+message Citation {
+  string source = 1;
+  string snippet = 2;
+}
+
+// Usage reports LLM token consumption, for cost metrics.
+message Usage {
+  int64 input_tokens = 1;
+  int64 output_tokens = 2;
+}

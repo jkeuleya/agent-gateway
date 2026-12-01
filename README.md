@@ -39,13 +39,29 @@ flowchart LR
 | `eval/` | Python | Evaluation datasets and scoring (faithfulness, tool accuracy, latency) |
 | `proto/` | Protobuf | gRPC contract between the gateway and the agent service |
 
+How a request flows through the system: [docs/architecture.md](docs/architecture.md).
+Design decisions: [docs/adr/](docs/adr/).
+
 ## Tech stack
 
 Go · Python · gRPC · Postgres + pgvector · Redis · Prometheus · OpenTelemetry · Docker Compose
 
+## Development
+
+Requirements: Go 1.27+, Python 3.14+ with [uv](https://docs.astral.sh/uv/), Docker.
+
+```bash
+make proto                         # lint the contract, regenerate Go and Python code
+(cd gateway && go build ./...)     # build the gateway
+(cd agent && uv sync)              # install the agent's dependencies
+```
+
+Generated code is committed, so `make proto` is only needed after editing
+`proto/`.
+
 ## Roadmap
 
-- [ ] Repository skeleton and gRPC contract
+- [x] Repository skeleton and gRPC contract
 - [ ] Python agent service with RAG
 - [ ] Go gateway with SSE streaming and timeouts
 - [ ] Parallel tool execution and rate limiting

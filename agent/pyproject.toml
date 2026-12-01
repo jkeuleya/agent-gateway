@@ -1,0 +1,17 @@
+[project]
+name = "agent"
+version = "0.1.0"
+description = "Agent loop and RAG service behind the agent-gateway"
+requires-python = ">=3.14"
+dependencies = [
+    "grpcio>=1.86.0",
+    "protobuf>=7.36.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+# Generated gRPC code (see buf.gen.yaml at the repository root).
+packages = ["src/agentgateway"]
