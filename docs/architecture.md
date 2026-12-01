@@ -59,7 +59,9 @@ provider can be swapped without touching the loop or the gRPC layer:
 |---|---|
 | `llm.py` | Provider-neutral types (`Message`, `ToolCall`, `TextChunk`, `Usage`...) and the `LLM` / `Conversation` interfaces. An adapter keeps the provider's own history, so provider details (such as thinking blocks) survive between turns. |
 | `loop.py` | `run_agent`: asks the LLM for a turn, forwards text, hands tool calls to a `RunIO` and feeds the results back, until the LLM answers without tools or the turn limit is reached. |
-| `server.py` | `AgentServicer`: implements `AgentService.Run`, converts protobuf messages to domain types and back, and maps errors to gRPC status codes. |
+| `server.py` | `AgentServicer`: implements `AgentService.Run`, converts protobuf messages to domain types and back, and maps errors to gRPC status codes. `create_server` builds the gRPC server. |
+| `claude.py` | `ClaudeLLM`: the `LLM` adapter for Claude (Anthropic SDK, model `claude-opus-5-5` by default). Streams text, keeps the API history with each response appended unchanged (thinking blocks included), and guards tool calls (see below). |
+| `__main__.py` | Entry point: `python -m agent` serves Claude on `AGENT_ADDRESS` (default `127.0.0.1:50051`), model from `CLAUDE_MODEL`. |
 
 Error mapping on the `Run` stream:
 
@@ -67,6 +69,19 @@ Error mapping on the `Run` stream:
 |---|---|
 | First message is not `StartRun`, unknown role, invalid tool schema, `ToolResults` that do not answer each call exactly once, stream closed early | `INVALID_ARGUMENT` |
 | The LLM still asks for tools after `max_turns` turns | `RESOURCE_EXHAUSTED` |
+| The LLM provider fails (API error, truncated tool input, no usable turn after retries) | `UNAVAILABLE` |
 
-Tests (`agent/tests/`) use a scripted fake LLM and a real gRPC server on
-localhost, so they need no network or API key.
+How the Claude adapter guards tool calls (tool inputs are streamed eagerly,
+so the API does not validate them):
+
+- `stop_reason: refusal`: the turn ends and no tool runs.
+- `stop_reason: max_tokens` with a tool call: the input may be cut off, so
+  the run fails instead of running it.
+- A tool input that is not a JSON object goes back to Claude as an error
+  `tool_result`, so it can try again; if the SDK cannot parse it at all, the
+  turn is re-issued (at most 3 attempts).
+- Checking arguments against the tool's JSON schema is the gateway's job,
+  since it runs the tools: it answers with an error result on mismatch.
+
+Tests (`agent/tests/`) use a scripted fake LLM, a fake Anthropic client and
+a real gRPC server on localhost, so they need no network or API key.

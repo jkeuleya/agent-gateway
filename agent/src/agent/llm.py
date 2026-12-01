@@ -70,6 +70,10 @@ class Usage:
 type TurnEvent = TextChunk | ToolCall | Usage
 
 
+class LLMError(Exception):
+    """The provider failed, or produced a turn the agent cannot use."""
+
+
 class Conversation(Protocol):
     """One run's conversation with the LLM, across several turns."""
 

@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 import grpc
 
-from agent.llm import LLM, Message, ToolCall, ToolResult, ToolSpec
+from agent.llm import LLM, LLMError, Message, ToolCall, ToolResult, ToolSpec
 from agent.loop import TurnLimitExceeded, run_agent
 from agentgateway.v1 import agent_pb2 as pb
 from agentgateway.v1 import agent_pb2_grpc
@@ -36,6 +36,8 @@ class AgentServicer(agent_pb2_grpc.AgentServiceServicer):
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(err))
         except TurnLimitExceeded as err:
             await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, str(err))
+        except LLMError as err:
+            await context.abort(grpc.StatusCode.UNAVAILABLE, str(err))
         await context.write(
             pb.RunResponse(
                 completed=pb.RunCompleted(
@@ -46,6 +48,14 @@ class AgentServicer(agent_pb2_grpc.AgentServiceServicer):
                 )
             )
         )
+
+
+def create_server(llm: LLM, address: str) -> tuple[grpc.aio.Server, int]:
+    """Build a server for `llm` (not started yet) and return its bound port."""
+    server = grpc.aio.server()
+    agent_pb2_grpc.add_AgentServiceServicer_to_server(AgentServicer(llm), server)
+    port = server.add_insecure_port(address)
+    return server, port
 
 
 class _StreamIO:

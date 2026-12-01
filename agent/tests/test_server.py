@@ -8,8 +8,8 @@ import grpc
 import pytest
 from fakes import FakeLLM
 
-from agent.llm import Message, TextChunk, ToolCall, ToolSpec, Usage
-from agent.server import AgentServicer
+from agent.llm import LLMError, Message, TextChunk, ToolCall, ToolSpec, Usage
+from agent.server import create_server
 from agentgateway.v1 import agent_pb2 as pb
 from agentgateway.v1 import agent_pb2_grpc
 
@@ -22,9 +22,7 @@ WEATHER_TOOL = pb.ToolDefinition(
 
 @asynccontextmanager
 async def serve(llm: FakeLLM) -> AsyncIterator[agent_pb2_grpc.AgentServiceStub]:
-    server = grpc.aio.server()
-    agent_pb2_grpc.add_AgentServiceServicer_to_server(AgentServicer(llm), server)
-    port = server.add_insecure_port("127.0.0.1:0")
+    server, port = create_server(llm, "127.0.0.1:0")
     await server.start()
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
@@ -105,3 +103,13 @@ async def test_tool_results_must_match_calls() -> None:
         with pytest.raises(grpc.aio.AioRpcError) as err:
             await call.read()
         assert err.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+
+
+async def test_llm_failure_is_unavailable() -> None:
+    async with serve(FakeLLM([[LLMError("provider down")]])) as stub:
+        call = stub.Run()
+        await call.write(start_request())
+
+        with pytest.raises(grpc.aio.AioRpcError) as err:
+            await call.read()
+        assert err.value.code() == grpc.StatusCode.UNAVAILABLE

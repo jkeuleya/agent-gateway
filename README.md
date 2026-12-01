@@ -55,7 +55,14 @@ make proto                         # lint the contract, regenerate Go and Python
 (cd gateway && go build ./...)     # build the gateway
 (cd agent && uv sync)              # install the agent's dependencies
 (cd agent && uv run pytest)        # run the agent's tests (no API key needed)
+(cd agent && uv run python -m agent)  # serve the agent on 127.0.0.1:50051 (calls Claude)
 ```
+
+Running the agent for real calls the Claude API, which is billed. Credentials:
+either sign in once with the [`ant` CLI](https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart)
+(`ant auth login`), or copy `.env.example` to `.env`, fill in
+`ANTHROPIC_API_KEY` and load it with `set -a; . ./.env; set +a`. `.env` is
+git-ignored.
 
 Generated code is committed, so `make proto` is only needed after editing
 `proto/`.

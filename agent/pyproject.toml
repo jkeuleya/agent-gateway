@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Agent loop and RAG service behind the agent-gateway"
 requires-python = ">=3.14"
 dependencies = [
+    "anthropic>=2.16.0",
     "grpcio>=1.86.0",
     "protobuf>=7.36.2",
 ]
