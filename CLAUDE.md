@@ -2,6 +2,8 @@
 
 Showcase project: a Go gateway (HTTP/SSE, rate limiting, orchestration, observability)
 in front of Python AI services (agent loop, RAG, evaluation harness), talking over gRPC.
+Project overview and progress: see the roadmap in `README.md`; work on the first
+unchecked item and tick it when done.
 
 ## Always-on rules
 
