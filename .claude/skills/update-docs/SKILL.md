@@ -24,6 +24,12 @@ Create a file only when there is real content for it.
 ## Rules
 - After each change, check which docs it affects and update them in the
   same chunk, so docs and code land in the same commit.
+- **Always check `README.md`**: if the change affects features, architecture,
+  setup, commands, or project status, update it. It is the first thing
+  a recruiter reads.
+- **Maintain `CLAUDE.md`** too: when the project structure, commands, or
+  conventions change, update it so future sessions start with accurate
+  context. Keep it short (rules + key facts, not a copy of the docs).
 - Document behavior and usage, not line-by-line code (that is for code comments).
 - Commands in docs must be copy-pasteable and actually work.
 - Remove documentation for anything that was removed. No stale sections.

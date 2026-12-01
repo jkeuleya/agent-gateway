@@ -9,8 +9,9 @@ in front of Python AI services (agent loop, RAG, evaluation harness), talking ov
    `explain-change` skill. Never skip it, even for small edits.
 2. **Commit by logical chunk.** When a coherent unit of work is done and works,
    follow the `commit-chunk` skill. Not one commit per file, not one giant commit.
-3. **Keep docs in sync.** Every change updates the related docs, following the
-   `update-docs` skill, in the same commit as the code.
+3. **Keep docs in sync.** Every change updates the related docs (always check
+   `README.md`), following the `update-docs` skill, in the same commit as the code.
+   Claude owns this `CLAUDE.md` and keeps it accurate as the project evolves.
 4. **English only** for code, comments, docs, commit messages, and file names.
    (Chat explanations can be in the user's language.)
 5. **Showcase quality.** Idiomatic Go and Python, small focused files, no dead code,
