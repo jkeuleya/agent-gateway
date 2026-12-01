@@ -7,7 +7,8 @@ from collections.abc import Sequence
 import grpc
 
 from agent.llm import LLM, LLMError, Message, ToolCall, ToolResult, ToolSpec
-from agent.loop import TurnLimitExceeded, run_agent
+from agent.loop import RunIO, TurnLimitExceeded, run_agent
+from agent.rag.search import SEARCH_TOOL, Retriever, SearchingIO
 from agentgateway.v1 import agent_pb2 as pb
 from agentgateway.v1 import agent_pb2_grpc
 
@@ -21,11 +22,18 @@ class ProtocolError(Exception):
 
 
 class AgentServicer(agent_pb2_grpc.AgentServiceServicer):
-    """Serves one agent run per `Run` stream."""
+    """Serves one agent run per `Run` stream.
 
-    def __init__(self, llm: LLM, max_turns: int = 5) -> None:
+    With a `retriever`, the LLM also gets the `search_docs` tool, which the
+    agent runs itself, and the run ends with the passages it retrieved.
+    """
+
+    def __init__(
+        self, llm: LLM, max_turns: int = 5, retriever: Retriever | None = None
+    ) -> None:
         self._llm = llm
         self._max_turns = max_turns
+        self._retriever = retriever
 
     async def Run(self, request_iterator, context: grpc.aio.ServicerContext) -> None:
         try:
@@ -36,11 +44,16 @@ class AgentServicer(agent_pb2_grpc.AgentServiceServicer):
                 len(start.messages),
                 len(start.tools),
             )
-            conversation = self._llm.start(
-                [_message(m) for m in start.messages],
-                [_tool_spec(t) for t in start.tools],
-            )
-            usage = await run_agent(conversation, _StreamIO(context), self._max_turns)
+            tools = [_tool_spec(t) for t in start.tools]
+            io: RunIO = _StreamIO(context)
+            searching = None
+            if self._retriever:
+                if any(t.name == SEARCH_TOOL.name for t in tools):
+                    raise ProtocolError(f"tool name {SEARCH_TOOL.name} is reserved")
+                tools.append(SEARCH_TOOL)
+                io = searching = SearchingIO(io, self._retriever)
+            conversation = self._llm.start([_message(m) for m in start.messages], tools)
+            usage = await run_agent(conversation, io, self._max_turns)
         except ProtocolError as err:
             log.warning("run rejected: %s", err)
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(err))
@@ -50,15 +63,20 @@ class AgentServicer(agent_pb2_grpc.AgentServiceServicer):
         except LLMError as err:
             log.error("run %s failed: %s", start.run_id, err)
             await context.abort(grpc.StatusCode.UNAVAILABLE, str(err))
+        citations = searching.citations if searching else []
         log.info(
-            "run %s completed: %d input / %d output tokens",
+            "run %s completed: %d input / %d output tokens, %d citation(s)",
             start.run_id,
             usage.input_tokens,
             usage.output_tokens,
+            len(citations),
         )
         await context.write(
             pb.RunResponse(
                 completed=pb.RunCompleted(
+                    citations=[
+                        pb.Citation(source=c.source, snippet=c.text) for c in citations
+                    ],
                     usage=pb.Usage(
                         input_tokens=usage.input_tokens,
                         output_tokens=usage.output_tokens,
@@ -68,10 +86,13 @@ class AgentServicer(agent_pb2_grpc.AgentServiceServicer):
         )
 
 
-def create_server(llm: LLM, address: str) -> tuple[grpc.aio.Server, int]:
+def create_server(
+    llm: LLM, address: str, retriever: Retriever | None = None
+) -> tuple[grpc.aio.Server, int]:
     """Build a server for `llm` (not started yet) and return its bound port."""
     server = grpc.aio.server()
-    agent_pb2_grpc.add_AgentServiceServicer_to_server(AgentServicer(llm), server)
+    servicer = AgentServicer(llm, retriever=retriever)
+    agent_pb2_grpc.add_AgentServiceServicer_to_server(servicer, server)
     port = server.add_insecure_port(address)
     return server, port
 

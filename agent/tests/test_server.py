@@ -6,9 +6,11 @@ from contextlib import asynccontextmanager
 
 import grpc
 import pytest
-from fakes import FakeLLM
+from fakes import FakeLLM, FakeRetriever
 
 from agent.llm import LLMError, Message, TextChunk, ToolCall, ToolSpec, Usage
+from agent.rag.chunking import Chunk
+from agent.rag.search import SEARCH_TOOL
 from agent.server import create_server
 from agentgateway.v1 import agent_pb2 as pb
 from agentgateway.v1 import agent_pb2_grpc
@@ -21,8 +23,10 @@ WEATHER_TOOL = pb.ToolDefinition(
 
 
 @asynccontextmanager
-async def serve(llm: FakeLLM) -> AsyncIterator[agent_pb2_grpc.AgentServiceStub]:
-    server, port = create_server(llm, "127.0.0.1:0")
+async def serve(
+    llm: FakeLLM, retriever: FakeRetriever | None = None
+) -> AsyncIterator[agent_pb2_grpc.AgentServiceStub]:
+    server, port = create_server(llm, "127.0.0.1:0", retriever)  # type: ignore[arg-type]
     await server.start()
     try:
         async with grpc.aio.insecure_channel(f"127.0.0.1:{port}") as channel:
@@ -113,3 +117,40 @@ async def test_llm_failure_is_unavailable() -> None:
         with pytest.raises(grpc.aio.AioRpcError) as err:
             await call.read()
         assert err.value.code() == grpc.StatusCode.UNAVAILABLE
+
+
+async def test_search_docs_runs_in_the_agent_and_is_cited() -> None:
+    chunk = Chunk("docs/adr/0001.md", "Decision", "The gateway runs tools.")
+    llm = FakeLLM(
+        [
+            [ToolCall(id="s1", name="search_docs", arguments={"query": "tools"})],
+            [TextChunk("The gateway does."), Usage(50, 7)],
+        ]
+    )
+    async with serve(llm, FakeRetriever([chunk])) as stub:
+        call = stub.Run()
+        await call.write(start_request())
+
+        # No ToolCalls message: the gateway never sees the search.
+        assert (await call.read()).text_delta.text == "The gateway does."
+        completed = (await call.read()).completed
+        assert [(c.source, c.snippet) for c in completed.citations] == [
+            ("docs/adr/0001.md", "The gateway runs tools.")
+        ]
+
+    assert llm.conversation.tools[-1] == SEARCH_TOOL
+
+
+async def test_gateway_cannot_define_search_docs() -> None:
+    request = start_request()
+    request.start.tools.append(
+        pb.ToolDefinition(name="search_docs", input_schema_json="{}")
+    )
+    async with serve(FakeLLM([]), FakeRetriever()) as stub:
+        call = stub.Run()
+        await call.write(request)
+
+        with pytest.raises(grpc.aio.AioRpcError) as err:
+            await call.read()
+        assert err.value.code() == grpc.StatusCode.INVALID_ARGUMENT
+        assert "reserved" in (err.value.details() or "")

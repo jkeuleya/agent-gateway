@@ -55,14 +55,17 @@ make proto                         # lint the contract, regenerate Go and Python
 (cd gateway && go build ./...)     # build the gateway
 (cd agent && uv sync)              # install the agent's dependencies
 (cd agent && uv run pytest)        # run the agent's tests (no API key needed)
-(cd agent && uv run python -m agent)  # serve the agent on 127.0.0.1:50051 (calls Claude)
 docker compose up -d --wait        # start Postgres + pgvector on 127.0.0.1:55432
 uv run --project agent python -m agent.rag.ingest README.md docs  # index the docs
+(cd agent && uv run python -m agent)  # serve the agent on 127.0.0.1:50051 (calls Claude)
 ```
 
 The RAG corpus is this repository's own documentation. Ingestion splits it
 into chunks, embeds them locally with fastembed (`BAAI/bge-small-en-v1.5`,
-downloaded once, no API key) and replaces the chunks stored in Postgres. The
+downloaded once, no API key) and replaces the chunks stored in Postgres.
+While answering, Claude searches these chunks with a `search_docs` tool and
+the run ends with the passages it used as citations. The agent needs
+Postgres running to start. The
 database tests are skipped unless `DATABASE_URL` is set; with Postgres
 running, run them with
 `DATABASE_URL=postgresql://agent:agent@127.0.0.1:55432/agent uv run pytest`.
@@ -79,7 +82,7 @@ Generated code is committed, so `make proto` is only needed after editing
 ## Roadmap
 
 - [x] Repository skeleton and gRPC contract
-- [ ] Python agent service with RAG
+- [x] Python agent service with RAG
 - [ ] Go gateway with SSE streaming and timeouts
 - [ ] Parallel tool execution and rate limiting
 - [ ] Metrics and tracing

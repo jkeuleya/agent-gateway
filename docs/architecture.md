@@ -61,13 +61,13 @@ provider can be swapped without touching the loop or the gRPC layer:
 | `loop.py` | `run_agent`: asks the LLM for a turn, forwards text, hands tool calls to a `RunIO` and feeds the results back, until the LLM answers without tools or the turn limit is reached. |
 | `server.py` | `AgentServicer`: implements `AgentService.Run`, converts protobuf messages to domain types and back, and maps errors to gRPC status codes. `create_server` builds the gRPC server. |
 | `claude.py` | `ClaudeLLM`: the `LLM` adapter for Claude (Anthropic SDK, model `claude-opus-5-5` by default). Streams text, keeps the API history with each response appended unchanged (thinking blocks included), and guards tool calls (see below). |
-| `__main__.py` | Entry point: `python -m agent` serves Claude on `AGENT_ADDRESS` (default `127.0.0.1:50051`), model from `CLAUDE_MODEL`. |
+| `__main__.py` | Entry point: `python -m agent` serves Claude on `AGENT_ADDRESS` (default `127.0.0.1:50051`), model from `CLAUDE_MODEL`, with documentation search over the database at `DATABASE_URL`. |
 
 Error mapping on the `Run` stream:
 
 | Situation | gRPC status |
 |---|---|
-| First message is not `StartRun`, unknown role, invalid tool schema, `ToolResults` that do not answer each call exactly once, stream closed early | `INVALID_ARGUMENT` |
+| First message is not `StartRun`, unknown role, invalid tool schema, a gateway tool named `search_docs`, `ToolResults` that do not answer each call exactly once, stream closed early | `INVALID_ARGUMENT` |
 | The LLM still asks for tools after `max_turns` turns | `RESOURCE_EXHAUSTED` |
 | The LLM provider fails (API error, truncated tool input, no usable turn after retries) | `UNAVAILABLE` |
 
@@ -100,11 +100,21 @@ corpus (this repository's own Markdown docs):
 | `embedding.py` | `Embedder` interface and `FastEmbedder`, a local fastembed model (`BAAI/bge-small-en-v1.5`, 384 dimensions). Queries and passages are encoded differently, as the model expects. |
 | `store.py` | `ChunkStore` in Postgres + pgvector: a `chunks` table with an HNSW index, atomic corpus replacement, and search by cosine distance. |
 | `ingest.py` | Command line: `python -m agent.rag.ingest PATH...` loads Markdown files and directories into the store. |
+| `search.py` | The `search_docs` tool: `Retriever` (embed the query, return the 5 closest chunks) and `SearchingIO`, which answers `search_docs` calls in the agent and forwards every other call to the gateway. |
 
 Postgres runs from `compose.yaml` (image `pgvector/pgvector:pg18`) on
 `127.0.0.1:55432`; `DATABASE_URL` overrides the address. Ingestion replaces
 the whole corpus in one transaction, so a search never sees a half-loaded
 corpus and deleted files leave no stale chunks.
+
+At answer time the LLM gets a `search_docs` tool and decides when to search
+and with which words; it may search several times. The **agent** runs these
+searches, not the gateway (see
+[ADR 0002](adr/0002-agent-side-retrieval.md)): each result is a JSON list of
+passages (`source`, `section`, `text`), and every passage retrieved during
+the run comes back, without duplicates, in `RunCompleted.citations`
+(`source` = file path, `snippet` = passage text). A failed search is a tool
+error the LLM can react to.
 
 Tests (`agent/tests/`) use a scripted fake LLM, a fake Anthropic client and
 a real gRPC server on localhost, so they need no network or API key. RAG

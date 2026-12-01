@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 
 from agent.llm import Message, ToolResult, ToolSpec, TurnEvent
+from agent.rag.chunking import Chunk
 
 
 @dataclass
@@ -55,3 +56,18 @@ class FakeEmbedder:
     def _vector(text: str) -> list[float]:
         words = text.lower()
         return [float(words.count("cat")), float(words.count("dog")), 1.0]
+
+
+class FakeRetriever:
+    """Returns `chunks` for every query, or raises `error`; records queries."""
+
+    def __init__(self, chunks: Sequence[Chunk] = (), error: Exception | None = None):
+        self.chunks = list(chunks)
+        self.error = error
+        self.queries: list[str] = []
+
+    async def search(self, query: str) -> list[Chunk]:
+        self.queries.append(query)
+        if self.error:
+            raise self.error
+        return self.chunks

@@ -18,8 +18,9 @@ unchecked item and tick it when done.
   interfaces), `loop.py` (agent loop), `server.py` (gRPC servicer),
   `claude.py` (Claude adapter, Anthropic SDK), `logs.py` (console log setup),
   `__main__.py` (`python -m agent`), `rag/` (chunking, local fastembed
-  embeddings, pgvector store, `python -m agent.rag.ingest`).
-  Tests in `agent/tests/` use the scripted `FakeLLM` and `FakeEmbedder` from
+  embeddings, pgvector store, `python -m agent.rag.ingest`, and the
+  `search_docs` tool the agent runs itself, ADR 0002).
+  Tests in `agent/tests/` use the scripted `FakeLLM` and `FakeEmbedder`/`FakeRetriever` from
   `tests/fakes.py` and a fake Anthropic client in `test_claude.py`; never call
   the real API in tests.
 - Postgres + pgvector: `docker compose up -d --wait`, on `127.0.0.1:55432`
