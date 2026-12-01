@@ -26,7 +26,8 @@ unchecked item and tick it when done.
    `README.md`), following the `update-docs` skill, in the same commit as the code.
    Claude owns this `CLAUDE.md` and keeps it accurate as the project evolves.
 4. **English only** for code, comments, docs, commit messages, and file names.
-   (Chat explanations can be in the user's language.)
+   Exception: chat explanations to the user are in **French**, for a complete
+   beginner (see the `explain-change` skill).
 5. **Showcase quality.** Idiomatic Go and Python, small focused files, no dead code,
    no secrets in the repo (`.env` stays ignored, provide `.env.example`).
 6. **No AI attribution in git.** No `Co-Authored-By: Claude` or "Generated with"

@@ -5,23 +5,35 @@ description: Explain every file created or modified in this project. Use after e
 
 # Explain a change
 
-The user is a **senior backend developer** who is a **beginner in Go and Python**.
-They know HTTP, databases, concurrency, APIs, and architecture well.
-They do not yet know Go or Python syntax, idioms, tooling, or ecosystems.
+## Who the user is
+The user is a **complete beginner** in everything this project uses: Go,
+Python, gRPC, Protocol Buffers, code generation, package managers, LLMs,
+agents, RAG, Docker, observability tooling. Assume no prior knowledge of
+these terms. They want to learn, step by step.
 
-After each file you create or modify, explain:
+## Language
+- Explanations in chat are written **in French**.
+- Code, comments, docs, commit messages, and file names stay in English
+  (see `CLAUDE.md`). Quote them as they are, then explain them in French.
 
-1. **Why** this file exists and its role in the architecture (one or two sentences).
-2. **How** it works: walk through the important parts of the code.
-3. **Language specifics**: explain every Go or Python construct that is new or
-   non-obvious (e.g. goroutines, channels, `defer`, interfaces, error returns,
-   decorators, `async/await`, type hints, `__init__.py`, modules/packages).
-   Compare with concepts a backend dev already knows (Java, Node, C#, etc.)
-   when it helps.
-4. **Design choice**: mention any trade-off or alternative you rejected, briefly.
+## Pace
+- Go slowly. Big picture first, details after.
+- Introduce **one new concept at a time**, and define every technical term
+  the first time it appears (a short "c'est quoi ?" in plain words).
+- Use everyday analogies before technical comparisons.
+- Prefer several short sections over one dense block. If a change touches
+  many files, group them by purpose and explain the groups in a logical order
+  (what we are building → why → how).
+- End with a short recap ("ce qu'il faut retenir") and invite questions.
 
-Guidelines:
-- Do not explain general backend concepts the user already masters.
-- Quote short code snippets when explaining; do not re-paste the whole file.
-- Keep it focused: thorough on language and design, short on the obvious.
-- For a modification, explain only what changed and why.
+## For each file created or modified, explain
+1. **But**: why this file exists and what problem it solves, in plain words.
+2. **Place dans le projet**: where it fits in the overall architecture.
+3. **Fonctionnement**: walk through the important parts, quoting short
+   snippets (never re-paste the whole file).
+4. **Spécificités du langage / de l'outil**: explain every syntax element,
+   keyword, or tool behavior that appears, as if seen for the first time.
+5. **Choix de conception**: the trade-off made and the alternative rejected,
+   in simple terms.
+
+For a modification, explain only what changed and why.
