@@ -1,0 +1,21 @@
+# agent-gateway
+
+Showcase project: a Go gateway (HTTP/SSE, rate limiting, orchestration, observability)
+in front of Python AI services (agent loop, RAG, evaluation harness), talking over gRPC.
+
+## Always-on rules
+
+1. **Explain every change.** After creating or modifying any file, follow the
+   `explain-change` skill. Never skip it, even for small edits.
+2. **Commit by logical chunk.** When a coherent unit of work is done and works,
+   follow the `commit-chunk` skill. Not one commit per file, not one giant commit.
+3. **Keep docs in sync.** Every change updates the related docs, following the
+   `update-docs` skill, in the same commit as the code.
+4. **English only** for code, comments, docs, commit messages, and file names.
+   (Chat explanations can be in the user's language.)
+5. **Showcase quality.** Idiomatic Go and Python, small focused files, no dead code,
+   no secrets in the repo (`.env` stays ignored, provide `.env.example`).
+6. **No AI attribution in git.** No `Co-Authored-By: Claude` or "Generated with"
+   lines in commits or PRs.
+7. **Build step by step.** Do one chunk at a time, then stop and let the user ask
+   questions before starting the next one.
