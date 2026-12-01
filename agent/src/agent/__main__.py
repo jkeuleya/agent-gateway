@@ -27,7 +27,10 @@ async def serve(address: str, model: str) -> None:
 
 
 def main() -> None:
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)-7s %(name)s: %(message)s",
+    )
     asyncio.run(
         serve(
             os.environ.get("AGENT_ADDRESS", "127.0.0.1:50051"),

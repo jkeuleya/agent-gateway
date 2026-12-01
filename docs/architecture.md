@@ -83,5 +83,11 @@ so the API does not validate them):
 - Checking arguments against the tool's JSON schema is the gateway's job,
   since it runs the tools: it answers with an error result on mismatch.
 
+Logs go to the console (standard `logging`, INFO level): one line per run
+start and end, per turn of the loop, per Claude call (model, attempt,
+`stop_reason`, token counts) and per tool round trip, plus warnings for
+retries and failures. They record names and counts only, never message text
+or tool arguments.
+
 Tests (`agent/tests/`) use a scripted fake LLM, a fake Anthropic client and
 a real gRPC server on localhost, so they need no network or API key.

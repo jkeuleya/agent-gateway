@@ -58,3 +58,18 @@ async def test_turn_limit() -> None:
 
     with pytest.raises(TurnLimitExceeded):
         await run_agent(llm.start([], []), RecordingIO(), max_turns=2)
+
+
+async def test_logs_each_turn(caplog: pytest.LogCaptureFixture) -> None:
+    llm = FakeLLM([[WEATHER_CALL], [TextChunk("Sunny.")]])
+    caplog.set_level("INFO", logger="agent.loop")
+
+    await run_agent(llm.start([], []), RecordingIO(), max_turns=3)
+
+    assert caplog.messages == [
+        "turn 1/3: asking the LLM",
+        "turn 1: LLM wants 1 tool call(s): weather",
+        "turn 1: got 1 tool result(s), 0 failed",
+        "turn 2/3: asking the LLM",
+        "turn 2: final answer, no tool calls",
+    ]

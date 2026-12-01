@@ -1,6 +1,7 @@
 """gRPC server: translates the `AgentService.Run` stream into the agent loop."""
 
 import json
+import logging
 from collections.abc import Sequence
 
 import grpc
@@ -9,6 +10,8 @@ from agent.llm import LLM, LLMError, Message, ToolCall, ToolResult, ToolSpec
 from agent.loop import TurnLimitExceeded, run_agent
 from agentgateway.v1 import agent_pb2 as pb
 from agentgateway.v1 import agent_pb2_grpc
+
+log = logging.getLogger(__name__)
 
 _ROLES = {pb.ROLE_USER: "user", pb.ROLE_ASSISTANT: "assistant"}
 
@@ -27,17 +30,32 @@ class AgentServicer(agent_pb2_grpc.AgentServiceServicer):
     async def Run(self, request_iterator, context: grpc.aio.ServicerContext) -> None:
         try:
             start = await _read_start(context)
+            log.info(
+                "run %s started: %d message(s), %d tool(s) available",
+                start.run_id,
+                len(start.messages),
+                len(start.tools),
+            )
             conversation = self._llm.start(
                 [_message(m) for m in start.messages],
                 [_tool_spec(t) for t in start.tools],
             )
             usage = await run_agent(conversation, _StreamIO(context), self._max_turns)
         except ProtocolError as err:
+            log.warning("run rejected: %s", err)
             await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(err))
         except TurnLimitExceeded as err:
+            log.warning("run %s stopped: %s", start.run_id, err)
             await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, str(err))
         except LLMError as err:
+            log.error("run %s failed: %s", start.run_id, err)
             await context.abort(grpc.StatusCode.UNAVAILABLE, str(err))
+        log.info(
+            "run %s completed: %d input / %d output tokens",
+            start.run_id,
+            usage.input_tokens,
+            usage.output_tokens,
+        )
         await context.write(
             pb.RunResponse(
                 completed=pb.RunCompleted(

@@ -5,6 +5,7 @@ response's content unchanged, so thinking blocks survive between turns.
 """
 
 import json
+import logging
 from collections.abc import AsyncIterator, Sequence
 from typing import Any
 
@@ -20,6 +21,8 @@ from agent.llm import (
     TurnEvent,
     Usage,
 )
+
+log = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "claude-opus-5-5"
 MAX_TOKENS = 64000
@@ -66,8 +69,15 @@ class ClaudeConversation:
         self._pending: list[dict[str, Any]] = []
 
     async def turn(self) -> AsyncIterator[TurnEvent]:
-        for _ in range(MAX_ATTEMPTS):
+        for attempt in range(1, MAX_ATTEMPTS + 1):
             self._flush_tool_results()
+            log.info(
+                "calling %s (attempt %d/%d, %d message(s) in history)",
+                self._model,
+                attempt,
+                MAX_ATTEMPTS,
+                len(self._history),
+            )
             streamed = False
             try:
                 async with self._client.messages.stream(**self._request()) as stream:
@@ -81,10 +91,17 @@ class ClaudeConversation:
                 # unless part of the answer already went out to the client.
                 if streamed:
                     raise LLMError("Claude produced unparseable tool input") from err
+                log.warning("unparseable tool input, re-issuing the turn: %s", err)
                 continue
             except anthropic.APIError as err:
                 raise LLMError(f"Claude API error: {err}") from err
 
+            log.info(
+                "Claude replied: stop_reason=%s, %d input / %d output tokens",
+                response.stop_reason,
+                response.usage.input_tokens,
+                response.usage.output_tokens,
+            )
             yield Usage(response.usage.input_tokens, response.usage.output_tokens)
             self._history.append({"role": "assistant", "content": response.content})
             calls = self._tool_calls(response)
@@ -92,7 +109,7 @@ class ClaudeConversation:
                 for call in calls:
                     yield call
                 return
-            # Every tool input was invalid: send the errors back and retry.
+            log.warning("every tool input was invalid, sending errors back")
         raise LLMError(f"no usable turn from Claude after {MAX_ATTEMPTS} attempts")
 
     def add_tool_results(self, results: Sequence[ToolResult]) -> None:
