@@ -54,6 +54,7 @@ Requirements: Go 1.27+, Python 3.14+ with [uv](https://docs.astral.sh/uv/), Dock
 make proto                         # lint the contract, regenerate Go and Python code
 (cd gateway && go build ./...)     # build the gateway
 (cd agent && uv sync)              # install the agent's dependencies
+(cd agent && uv run pytest)        # run the agent's tests (no API key needed)
 ```
 
 Generated code is committed, so `make proto` is only needed after editing

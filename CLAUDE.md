@@ -14,7 +14,11 @@ unchecked item and tick it when done.
   (ADR 0001). After editing `proto/`, run `make proto` (buf in Docker) and commit
   the generated code in `gateway/gen/` and `agent/src/agentgateway/`.
 - Go is installed in `~/.local/go/bin` (may not be on `PATH`).
-- Build/check: `cd gateway && go build ./... && go vet ./...`; `cd agent && uv sync`.
+- Agent package `agent/src/agent/`: `llm.py` (provider-neutral types and
+  interfaces), `loop.py` (agent loop), `server.py` (gRPC servicer). Tests in
+  `agent/tests/` use the scripted `FakeLLM` from `tests/fakes.py`.
+- Build/check: `cd gateway && go build ./... && go vet ./...`;
+  `cd agent && uv sync && uv run pytest`.
 
 ## Always-on rules
 

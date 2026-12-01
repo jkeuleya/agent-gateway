@@ -49,3 +49,24 @@ The gateway ↔ agent link is one bidirectional gRPC stream per run; see
 | agent → gateway | `RunCompleted` | End of run: citations and token usage |
 
 Regenerate code after changing the contract with `make proto` (needs Docker).
+
+## Python agent
+
+The agent service lives in `agent/src/agent/` and is split so that the LLM
+provider can be swapped without touching the loop or the gRPC layer:
+
+| Module | Role |
+|---|---|
+| `llm.py` | Provider-neutral types (`Message`, `ToolCall`, `TextChunk`, `Usage`...) and the `LLM` / `Conversation` interfaces. An adapter keeps the provider's own history, so provider details (such as thinking blocks) survive between turns. |
+| `loop.py` | `run_agent`: asks the LLM for a turn, forwards text, hands tool calls to a `RunIO` and feeds the results back, until the LLM answers without tools or the turn limit is reached. |
+| `server.py` | `AgentServicer`: implements `AgentService.Run`, converts protobuf messages to domain types and back, and maps errors to gRPC status codes. |
+
+Error mapping on the `Run` stream:
+
+| Situation | gRPC status |
+|---|---|
+| First message is not `StartRun`, unknown role, invalid tool schema, `ToolResults` that do not answer each call exactly once, stream closed early | `INVALID_ARGUMENT` |
+| The LLM still asks for tools after `max_turns` turns | `RESOURCE_EXHAUSTED` |
+
+Tests (`agent/tests/`) use a scripted fake LLM and a real gRPC server on
+localhost, so they need no network or API key.

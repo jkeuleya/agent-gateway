@@ -1,0 +1,116 @@
+"""gRPC server: translates the `AgentService.Run` stream into the agent loop."""
+
+import json
+from collections.abc import Sequence
+
+import grpc
+
+from agent.llm import LLM, Message, ToolCall, ToolResult, ToolSpec
+from agent.loop import TurnLimitExceeded, run_agent
+from agentgateway.v1 import agent_pb2 as pb
+from agentgateway.v1 import agent_pb2_grpc
+
+_ROLES = {pb.ROLE_USER: "user", pb.ROLE_ASSISTANT: "assistant"}
+
+
+class ProtocolError(Exception):
+    """The gateway sent something the contract does not allow."""
+
+
+class AgentServicer(agent_pb2_grpc.AgentServiceServicer):
+    """Serves one agent run per `Run` stream."""
+
+    def __init__(self, llm: LLM, max_turns: int = 5) -> None:
+        self._llm = llm
+        self._max_turns = max_turns
+
+    async def Run(self, request_iterator, context: grpc.aio.ServicerContext) -> None:
+        try:
+            start = await _read_start(context)
+            conversation = self._llm.start(
+                [_message(m) for m in start.messages],
+                [_tool_spec(t) for t in start.tools],
+            )
+            usage = await run_agent(conversation, _StreamIO(context), self._max_turns)
+        except ProtocolError as err:
+            await context.abort(grpc.StatusCode.INVALID_ARGUMENT, str(err))
+        except TurnLimitExceeded as err:
+            await context.abort(grpc.StatusCode.RESOURCE_EXHAUSTED, str(err))
+        await context.write(
+            pb.RunResponse(
+                completed=pb.RunCompleted(
+                    usage=pb.Usage(
+                        input_tokens=usage.input_tokens,
+                        output_tokens=usage.output_tokens,
+                    )
+                )
+            )
+        )
+
+
+class _StreamIO:
+    """`RunIO` over the gRPC stream: the gateway runs the tools."""
+
+    def __init__(self, context: grpc.aio.ServicerContext) -> None:
+        self._context = context
+
+    async def send_text(self, text: str) -> None:
+        await self._context.write(pb.RunResponse(text_delta=pb.TextDelta(text=text)))
+
+    async def run_tools(self, calls: Sequence[ToolCall]) -> list[ToolResult]:
+        await self._context.write(
+            pb.RunResponse(
+                tool_calls=pb.ToolCalls(
+                    calls=[
+                        pb.ToolCall(
+                            call_id=c.id,
+                            name=c.name,
+                            arguments_json=json.dumps(c.arguments),
+                        )
+                        for c in calls
+                    ]
+                )
+            )
+        )
+        request = await _read(self._context)
+        if request.WhichOneof("payload") != "tool_results":
+            raise ProtocolError("expected tool_results")
+        by_id = {r.call_id: r for r in request.tool_results.results}
+        if by_id.keys() != {c.id for c in calls}:
+            raise ProtocolError("tool_results must answer every call exactly once")
+        return [_tool_result(by_id[c.id]) for c in calls]
+
+
+async def _read(context: grpc.aio.ServicerContext) -> pb.RunRequest:
+    request = await context.read()
+    if request is grpc.aio.EOF:
+        raise ProtocolError("stream closed before the run finished")
+    return request
+
+
+async def _read_start(context: grpc.aio.ServicerContext) -> pb.StartRun:
+    request = await _read(context)
+    if request.WhichOneof("payload") != "start":
+        raise ProtocolError("first message must be start")
+    return request.start
+
+
+def _message(m: pb.Message) -> Message:
+    role = _ROLES.get(m.role)
+    if role is None:
+        raise ProtocolError(f"unknown role {m.role}")
+    return Message(role=role, text=m.content)
+
+
+def _tool_spec(t: pb.ToolDefinition) -> ToolSpec:
+    try:
+        schema = json.loads(t.input_schema_json)
+    except json.JSONDecodeError as err:
+        raise ProtocolError(f"tool {t.name}: invalid input_schema_json") from err
+    return ToolSpec(name=t.name, description=t.description, input_schema=schema)
+
+
+def _tool_result(r: pb.ToolResult) -> ToolResult:
+    if r.WhichOneof("outcome") == "error":
+        return ToolResult(call_id=r.call_id, content=r.error, is_error=True)
+    return ToolResult(call_id=r.call_id, content=r.output_json)
