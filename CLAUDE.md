@@ -14,6 +14,10 @@ unchecked item and tick it when done.
   (ADR 0001). After editing `proto/`, run `make proto` (buf in Docker) and commit
   the generated code in `gateway/gen/` and `agent/src/agentgateway/`.
 - Go is installed in `~/.local/go/bin` (may not be on `PATH`).
+- Gateway: `cmd/gateway` (entry point, env config), `internal/api` (HTTP
+  handlers, SSE writer: `POST /v1/ask`, `GET /healthz`), `internal/agent`
+  (gRPC client for `Run`; answers every tool call with "unknown tool" until
+  gateway tools exist). Tests use `bufconn` and `httptest`, no network.
 - Agent package `agent/src/agent/`: `llm.py` (provider-neutral types and
   interfaces), `loop.py` (agent loop), `server.py` (gRPC servicer),
   `claude.py` (Claude adapter, Anthropic SDK), `logs.py` (console log setup),
@@ -27,7 +31,7 @@ unchecked item and tick it when done.
   (5432 is taken by a local Postgres). DB tests skip unless `DATABASE_URL`
   is set: `DATABASE_URL=postgresql://agent:agent@127.0.0.1:55432/agent`.
 - Real Claude calls cost money: ask the user before running the agent live.
-- Build/check: `cd gateway && go build ./... && go vet ./...`;
+- Build/check: `cd gateway && go build ./... && go vet ./... && go test -race ./...`;
   `cd agent && uv sync && uv run pytest`.
 
 ## Always-on rules

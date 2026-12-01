@@ -50,6 +50,59 @@ The gateway ↔ agent link is one bidirectional gRPC stream per run; see
 
 Regenerate code after changing the contract with `make proto` (needs Docker).
 
+## Go gateway
+
+The gateway lives in `gateway/` and is split into small packages:
+
+| Package | Role |
+|---|---|
+| `cmd/gateway` | Entry point: reads the configuration, connects to the agent, serves HTTP and shuts down gracefully on SIGINT/SIGTERM (running answers get up to `RUN_TIMEOUT` to finish). |
+| `internal/api` | HTTP handlers and the SSE writer. |
+| `internal/agent` | gRPC client for `AgentService.Run`: sends `StartRun`, forwards text, answers `ToolCalls` and returns the citations and usage. |
+
+Configuration comes from the environment: `GATEWAY_ADDRESS` (default
+`127.0.0.1:8080`), `AGENT_ADDRESS` (default `127.0.0.1:50051`) and
+`RUN_TIMEOUT` (default `60s`). The gRPC connection is lazy, so the gateway
+starts even if the agent is not up yet.
+
+HTTP API:
+
+| Route | Meaning |
+|---|---|
+| `POST /v1/ask` | Body `{"question": "..."}` (at most 4000 characters, body at most 64 KB). Answers `400` for invalid JSON or an empty or too long question; otherwise `200` with an SSE stream and an `X-Run-Id` header. |
+| `GET /healthz` | `204`: the gateway is up. |
+
+SSE events on `/v1/ask`:
+
+| Event | Data |
+|---|---|
+| `text` | `{"text": "..."}`: a chunk of the answer |
+| `done` | `{"citations": [{"source", "snippet"}], "usage": {"input_tokens", "output_tokens"}}` |
+| `error` | `{"error": "..."}`: a short public message; details stay in the logs |
+
+Timeouts and cancellation: each run gets a deadline of `RUN_TIMEOUT`, which
+gRPC passes on to the agent. If the client disconnects, the run's context is
+cancelled, the gRPC stream closes and the agent stops too. The HTTP server
+sets `ReadHeaderTimeout` and `IdleTimeout` but no `WriteTimeout`, since an
+answer streams for as long as the run timeout allows.
+
+Error events:
+
+| Cause | Message |
+|---|---|
+| Run deadline reached | `the agent did not answer in time` |
+| Agent unreachable (`UNAVAILABLE`) | `the agent is unavailable` |
+| Anything else (turn limit, protocol error, stream ended without `RunCompleted`) | `the run failed` |
+
+The gateway has no tools yet: every `ToolCalls` item is answered with the
+error `unknown tool: NAME`, so the LLM can carry on without it. Logs use
+`slog` (one line per run start and end, with duration, citation count and
+tokens), never the question text.
+
+Tests (`go test ./...`) need no network: the client tests serve a fake agent
+over an in-memory gRPC connection (`bufconn`), and the handler tests use a
+fake runner with `httptest`.
+
 ## Python agent
 
 The agent service lives in `agent/src/agent/` and is split so that the LLM

@@ -52,13 +52,24 @@ Requirements: Go 1.27+, Python 3.14+ with [uv](https://docs.astral.sh/uv/), Dock
 
 ```bash
 make proto                         # lint the contract, regenerate Go and Python code
-(cd gateway && go build ./...)     # build the gateway
+(cd gateway && go build ./... && go test ./...)  # build and test the gateway
 (cd agent && uv sync)              # install the agent's dependencies
 (cd agent && uv run pytest)        # run the agent's tests (no API key needed)
 docker compose up -d --wait        # start Postgres + pgvector on 127.0.0.1:55432
 uv run --project agent python -m agent.rag.ingest README.md docs  # index the docs
 (cd agent && uv run python -m agent)  # serve the agent on 127.0.0.1:50051 (calls Claude)
+(cd gateway && go run ./cmd/gateway)  # serve the HTTP API on 127.0.0.1:8080
 ```
+
+Ask a question; the answer streams back as Server-Sent Events (`-N` turns
+off curl's buffering):
+
+```bash
+curl -N -X POST localhost:8080/v1/ask -d '{"question": "Who runs the tools?"}'
+```
+
+The stream is a series of `text` events with chunks of the answer, then
+either a `done` event (citations and token usage) or an `error` event.
 
 The RAG corpus is this repository's own documentation. Ingestion splits it
 into chunks, embeds them locally with fastembed (`BAAI/bge-small-en-v1.5`,
@@ -83,7 +94,7 @@ Generated code is committed, so `make proto` is only needed after editing
 
 - [x] Repository skeleton and gRPC contract
 - [x] Python agent service with RAG
-- [ ] Go gateway with SSE streaming and timeouts
+- [x] Go gateway with SSE streaming and timeouts
 - [ ] Parallel tool execution and rate limiting
 - [ ] Metrics and tracing
 - [ ] Evaluation harness and results
