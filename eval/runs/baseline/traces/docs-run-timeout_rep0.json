@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "What happens if the agent takes too long to answer?"
+  },
+  {
+    "role": "assistant",
+    "content": "Each run has a time limit set by `RUN_TIMEOUT`, which defaults to **60 seconds**. If the agent hasn't finished by then, the run stops and the client gets an error.\n\n**What happens when time runs out**\n- The gateway gives each run a deadline of `RUN_TIMEOUT`, and gRPC passes that deadline on to the Python agent. Both sides stop when it's reached.\n- The client gets an SSE `error` event with a short message, `the agent did not answer in time`, instead of a `done` event. The details go to the logs, not to the client (`docs/architecture.md`).\n- Any `text` chunks streamed before the deadline will already have reached the client. So a timed-out run can end with a partial answer followed by the error.\n\n**Other time limits**\n- **Tool calls:** each tool the gateway runs for the LLM has its own limit, `TOOL_TIMEOUT` (default `5s`). A failed tool isn't a run error. The failure goes back to the LLM as `ToolResult.error`, so it can respond to it (`docs/architecture.md`, `docs/adr/0001-bidirectional-grpc-stream.md`).\n- **HTTP server:** there's no `WriteTimeout` on purpose, because an answer can keep streaming for as long as the run timeout allows. Only `ReadHeaderTimeout` and `IdleTimeout` are set.\n- **Shutdown:** on SIGINT/SIGTERM, answers still in progress get up to `RUN_TIMEOUT` to finish before the gateway stops.\n\n**Related cases**\n- If the client disconnects, the run is cancelled. The gRPC stream closes and the agent stops too.\n- If the agent can't be reached, the client gets `the agent is unavailable` instead.\n\nTo allow longer answers, raise the `RUN_TIMEOUT` environment variable on the gateway."
+  }
+]

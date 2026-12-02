@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "How many turns can the agent loop take by default, and what happens when the LLM still wants tools after that?"
+  },
+  {
+    "role": "assistant",
+    "content": "Docs don't give the default value; check loop.py.No default here; check server.py.By default the loop takes **5 turns**. If the LLM still asks for tools after the 5th turn, the run is stopped with the gRPC status **`RESOURCE_EXHAUSTED`** instead of finishing normally.\n\n**The default:** `AgentServicer.__init__` sets `max_turns: int = 5` (`agent/src/agent/server.py`). `create_server` builds the servicer without passing `max_turns`, so the running service always uses 5. There's no environment variable or setting to change it; the only other configured values are `AGENT_ADDRESS`, `CLAUDE_MODEL` and `DATABASE_URL` (`docs/architecture.md`).\n\n**How a turn works** (`run_agent` in `agent/src/agent/loop.py`): each turn, the loop asks the LLM for a response and streams any text straight on. If the LLM asks for no tools, that's the final answer and the run ends successfully. If it does ask for tools, they're run and the results go back into the conversation for the next turn.\n\n**When the limit is reached:**\n1. After the last turn, `run_agent` raises `TurnLimitExceeded`, with the message `\"no final answer after 5 turns\"`.\n2. `AgentServicer.Run` catches it, logs a warning (`run <id> stopped: ...`) and ends the stream with `RESOURCE_EXHAUSTED`. The architecture doc lists the same mapping: \"The LLM still asks for tools after `max_turns` turns \u2192 `RESOURCE_EXHAUSTED`\" (`docs/architecture.md`).\n3. Since gRPC's `context.abort` ends the call at that point, the final `RunCompleted` message (with citations and token usage) is never sent.\n\n**Worth knowing:** the tools requested in the 5th turn still run, and their results are added to the conversation. Only after that does the loop check the limit, so the LLM never sees those results. Text streamed in earlier turns has already gone out by the time the run is stopped."
+  }
+]

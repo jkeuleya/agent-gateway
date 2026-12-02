@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "What does the project store in Redis?"
+  },
+  {
+    "role": "assistant",
+    "content": "Right now the project doesn't store anything in Redis. It's listed in the tech stack, but nothing in the code or setup uses it yet.\n\n- **Docs:** Redis appears only in the README's tech stack line (\"Go \u00b7 Python \u00b7 gRPC \u00b7 Postgres + pgvector \u00b7 Redis \u00b7 \u2026\"). The architecture section and diagram in `README.md` don't include it, and neither do `docs/architecture.md` or the design decision records.\n- **Setup:** `compose.yaml` runs four services: `postgres` (pgvector), `ingest`, `agent` and `gateway`. There's no Redis service, and `.env.example` has no Redis setting.\n- **Code:** neither service lists a Redis client library. `gateway/go.mod` only has gRPC and protobuf, and `agent/pyproject.toml` has anthropic, fastembed, grpcio, pgvector, protobuf and psycopg.\n\nThe only data store in use is Postgres with pgvector. It holds the indexed documentation chunks that the agent searches (`compose.yaml`).\n\nMy guess is that Redis is planned for an unfinished roadmap item. \"Parallel tool execution and rate limiting\" isn't done yet (`README.md`), and Redis is a common place to keep rate-limit counters shared across gateway instances. The docs don't say this, though, so it's an assumption."
+  }
+]

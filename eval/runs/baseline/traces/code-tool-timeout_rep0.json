@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "How long can a single gateway tool call run, and how do I change that limit?"
+  },
+  {
+    "role": "assistant",
+    "content": "[run failed: the run failed]"
+  }
+]

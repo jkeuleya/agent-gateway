@@ -36,7 +36,7 @@ flowchart LR
 |---|---|---|
 | `gateway/` | Go | Public API, SSE streaming, auth, rate limiting, orchestration, tool execution, metrics |
 | `agent/` | Python | Agent loop (plan, call tools, observe), RAG pipeline, LLM calls |
-| `eval/` | Python | Evaluation datasets and scoring (faithfulness, tool accuracy, latency) |
+| `eval/` | Python | Evaluation harness: test questions, a judge model, scores and cost ([results](eval/README.md#results)) |
 | `proto/` | Protobuf | gRPC contract between the gateway and the agent service |
 
 How a request flows through the system: [docs/architecture.md](docs/architecture.md).
@@ -86,6 +86,8 @@ docker compose up -d --wait postgres  # start only Postgres + pgvector on 127.0.
 uv run --project agent python -m agent.rag.ingest README.md docs  # index the docs
 (cd agent && uv run python -m agent)  # serve the agent on 127.0.0.1:50051 (calls Claude)
 (cd gateway && go run ./cmd/gateway)  # serve the HTTP API on 127.0.0.1:8080
+(cd eval && uv run pytest)         # run the evaluation harness's tests (free)
+(cd eval && uv run python -m agenteval)  # run the evaluation against the gateway (billed)
 ```
 
 The RAG corpus is this repository's own documentation. Ingestion splits it
@@ -114,7 +116,7 @@ Generated code is committed, so `make proto` is only needed after editing
 - [x] Go gateway with SSE streaming and timeouts
 - [x] Gateway tools (code and git history) run in parallel
 - [x] One-command setup with Docker Compose
-- [ ] Evaluation harness and results
+- [x] Evaluation harness and results
 - [ ] Polished README and public repository
 
 Later:

@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "How is the run timeout implemented in the gateway code, and in which commit was it added?"
+  },
+  {
+    "role": "assistant",
+    "content": "[run failed: the run failed]"
+  }
+]

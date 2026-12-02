@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "How do I connect to the gateway with WebSockets?"
+  },
+  {
+    "role": "assistant",
+    "content": "You can't. The gateway doesn't support WebSockets. Its public API is plain HTTP, and answers stream back as **Server-Sent Events (SSE)** (README.md, \"Architecture\"; docs/architecture.md, \"Components\").\n\n**How to connect**\n\nSend a POST request to `/v1/ask` and read the response as an event stream (README.md, \"Development\"):\n\n```bash\ncurl -N -X POST localhost:8080/v1/ask -d '{\"question\": \"Who runs the tools?\"}'\n```\n\nThe `-N` flag turns off curl's buffering so you see each chunk as it arrives. If you run it locally, the gateway listens on `127.0.0.1:8080`.\n\n**What comes back** (docs/architecture.md, \"Go gateway\")\n\n| Event | Data |\n|---|---|\n| `text` | `{\"text\": \"...\"}`: one chunk of the answer. Many of these arrive in a row. |\n| `done` | `{\"citations\": [{\"source\", \"snippet\"}], \"usage\": {\"input_tokens\", \"output_tokens\"}}` |\n| `error` | `{\"error\": \"...\"}`: a short public message. The full details stay in the server logs. |\n\nEvery stream is a series of `text` events followed by either one `done` event or one `error` event.\n\n**Things to know for your client**\n- **Use `fetch`, not `EventSource`, in a browser.** The browser's built-in `EventSource` only sends GET requests, and this endpoint needs a POST. Read `response.body` as a stream and split it into SSE events yourself, or use a library that handles SSE over POST.\n- **Disconnecting stops the run.** If you close the connection, the gateway cancels the run and the agent stops too. You don't need to send a separate cancel request.\n- **Each run has a time limit.** The limit is set by `RUN_TIMEOUT`. If the agent hits it, you get an `error` event saying `the agent did not answer in time`. If the agent can't be reached, the message is `the agent is unavailable`.\n\nIf you need WebSockets specifically, for example because a proxy or client library only supports them, you'd have to put a WebSocket-to-SSE bridge in front of the gateway. The project doesn't include one."
+  }
+]

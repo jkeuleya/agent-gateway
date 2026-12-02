@@ -9,7 +9,7 @@ unchecked item and tick it when done.
 
 - Layout: `proto/` (contract), `gateway/` (Go module
   `github.com/jkeuleya/agent-gateway/gateway`), `agent/` (Python, uv, src layout),
-  `docs/` (architecture + ADRs).
+  `eval/` (evaluation harness, its own uv project), `docs/` (architecture + ADRs).
 - Contract: one bidirectional stream `AgentService.Run`; the gateway executes tools
   (ADR 0001). After editing `proto/`, run `make proto` (buf in Docker) and commit
   the generated code in `gateway/gen/` and `agent/src/agentgateway/`.
@@ -33,9 +33,15 @@ unchecked item and tick it when done.
 - Postgres + pgvector alone: `docker compose up -d --wait postgres`, on `127.0.0.1:55432`
   (5432 is taken by a local Postgres). DB tests skip unless `DATABASE_URL`
   is set: `DATABASE_URL=postgresql://agent:agent@127.0.0.1:55432/agent`.
-- Real Claude calls cost money: ask the user before running the agent live.
+- Eval `eval/src/agenteval/`: asks the gateway's `/v1/ask` the questions in
+  `eval/cases.json`, a Sonnet 5.5 judge checks the expected facts, results in
+  `eval/runs/<variant>/` (results.jsonl, traces/, errors.jsonl), write-up and
+  baseline in `eval/README.md`. Failed runs score 0; only infra failures go to
+  errors.jsonl. Its tests use fakes (`eval/tests/fakes.py`).
+- Real Claude calls cost money: ask the user before running the agent or the
+  eval live (the eval costs about $0.05-0.09 per question).
 - Build/check: `cd gateway && go build ./... && go vet ./... && go test -race ./...`;
-  `cd agent && uv sync && uv run pytest`.
+  `cd agent && uv sync && uv run pytest`; `cd eval && uv sync && uv run pytest`.
 
 ## Always-on rules
 

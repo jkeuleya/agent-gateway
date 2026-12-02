@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "What is the longest question the gateway accepts, and in which file is that limit enforced?"
+  },
+  {
+    "role": "assistant",
+    "content": "The gateway accepts questions of up to **4,000 characters**. The limit is enforced in **`gateway/internal/api/handler.go`**.\n\n- **The limit:** the constant `maxQuestionRunes = 4000` sets it.\n- **Where it's checked:** `readQuestion` trims leading and trailing whitespace from the question, then counts characters with `utf8.RuneCountInString`. If there are more than 4,000, the request is rejected with **HTTP 400** and the message `question is too long`. Because it counts characters rather than bytes, a question in a non-Latin script gets the same limit as one in English. The same function also rejects an empty question.\n- **A second limit:** the whole request body is capped at **64 KiB** (`maxBodyBytes = 64 << 10`, set with `http.MaxBytesReader`). Since the question is in that body, this cap can only matter before the 4,000-character check would. A body over the cap fails to decode, and the client gets 400 `body must be JSON: {\"question\": \"...\"}`.\n\nThe project docs I searched (`docs/architecture.md` and the ADRs) don't mention this limit, so it's only documented in the code."
+  }
+]

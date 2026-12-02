@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "When was the one-command Docker Compose setup added, and in which commit?"
+  },
+  {
+    "role": "assistant",
+    "content": "It was added on **2026-12-02** in commit **`dcbcdc5`**, \"build(infra): run the whole stack with one docker compose command.\" It's the most recent commit in the repository. It came right after `8c8e691` on the same day, which made the gateway run tools in parallel.\n\nThe documentation search returned a version of the README roadmap that still shows \"One-command setup with Docker Compose\" as unchecked. Its Development section also uses `docker compose up` only to start Postgres + pgvector, and the gateway and agent are started by hand. The search index was probably built before this commit, so that part of the docs may be out of date. The commit history is the more reliable source for when the change was made."
+  }
+]

@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "What events does POST /v1/ask stream back to the client?"
+  },
+  {
+    "role": "assistant",
+    "content": "`POST /v1/ask` sends back three kinds of Server-Sent Events (SSE) (source: `docs/architecture.md`, \"Go gateway\" section):\n\n| Event | Data |\n|---|---|\n| `text` | `{\"text\": \"...\"}`: one chunk of the answer. Many of these arrive as the agent writes. |\n| `done` | `{\"citations\": [{\"source\", \"snippet\"}], \"usage\": {\"input_tokens\", \"output_tokens\"}}`: sent once at the end, with the sources used and the token counts. |\n| `error` | `{\"error\": \"...\"}`: a short message for the client. The details stay in the server logs. |\n\n**How a request plays out** (`docs/architecture.md`, \"Life of a request\"): the agent sends `TextDelta` chunks over gRPC, and the gateway passes each one on as a `text` event. If the agent needs tools, the gateway runs them and returns the results, and more `text` events follow. When the agent sends `RunCompleted` with citations and usage, the gateway sends the `done` event.\n\n**Possible `error` messages:**\n\n| Cause | Message |\n|---|---|\n| The run went past its time limit (`RUN_TIMEOUT`, 60s by default) | `the agent did not answer in time` |\n| The agent can't be reached (gRPC `UNAVAILABLE`) | `the agent is unavailable` |\n| Anything else (turn limit, protocol error, the stream ending without `RunCompleted`) | `the run failed` |\n\n**Responses that aren't SSE:** the stream only starts if the request is valid. Invalid JSON, or a question that is empty or over 4000 characters, gets a plain `400` instead. A valid request gets a `200` with the SSE stream and an `X-Run-Id` header. (The request body is also limited to 64 KB.)\n\nIf the client disconnects, the run is cancelled and the agent stops working on it."
+  }
+]

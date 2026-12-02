@@ -116,8 +116,8 @@ timeout or even a panic becomes an error result that the LLM can react to.
 
 `read_file` reads through an `os.Root`, which refuses any path that leaves
 the repository, through `..` or a symlink. It also refuses `.env` files
-(except `.env.example`), anything under `.git`, symlinks and binary files,
-and leaves them out of directory listings. `git_log` passes the path after
+(except `.env.example`), anything under `.git`, symlinks and binary files;
+directory listings leave out the `.env` files and `.git`. `git_log` passes the path after
 `--` with `--literal-pathspecs`, so it is never read as an option or as git
 pathspec magic.
 

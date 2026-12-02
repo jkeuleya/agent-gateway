@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "Which files does the read_file tool refuse to read?"
+  },
+  {
+    "role": "assistant",
+    "content": "The `read_file` tool refuses five kinds of paths. I checked this in `gateway/internal/tools/readfile.go` and in the \"Tools\" section of `docs/architecture.md`.\n\n1. **Paths that leave the repository.** Absolute paths and paths that climb out with `..` are rejected: \"paths must be relative to the repository root and stay inside it\". Reads go through Go's `os.Root`, which also blocks any symlink that points outside the repository.\n2. **`.env` files.** Any part of the path named exactly `.env` or starting with `.env.` is refused, so `.env.local` and `.env.production` are blocked. `.env.example` is the only exception. Because every part of the path is checked, this covers directories with those names and anything inside them. `.envrc` is still readable because it doesn't match the pattern.\n3. **Anything under `.git`.** This includes the `.git` directory itself and every file inside it.\n4. **Symlinks.** If the path itself is a symlink, the tool refuses it, even if the target is inside the repository. A code comment explains this: \"A symlink could point at a hidden file: never follow the last one.\"\n5. **Binary files.** A file counts as binary if its first 64 KB contains a NUL byte, which is the same test git uses. The error says \"<path> is a binary file\".\n\nFiles over 64 KB aren't refused. They're cut at 64 KB and returned with `truncated: true`. Directory listings show at most 200 entries.\n\n**Where the docs don't match the code:** the docs say all of these files are left out of directory listings. In the code, only `.git` and `.env` entries are left out. Symlinks and binary files still appear in listings, and the tool only refuses them when you try to read them. Also, symlinks that aren't the last part of the path are only checked by `os.Root`, so a symlinked directory that stays inside the repository can still be read through."
+  }
+]

@@ -8,3 +8,7 @@ __pycache__/
 
 # Go
 /gateway/bin/
+
+# Evaluation reports (regenerated from the results)
+/eval/runs/report.html
+/eval/runs/trajectory/

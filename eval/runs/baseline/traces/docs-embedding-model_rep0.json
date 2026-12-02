@@ -1,0 +1,10 @@
+[
+  {
+    "role": "user",
+    "content": "Which embedding model does the RAG pipeline use, and does it need an API key?"
+  },
+  {
+    "role": "assistant",
+    "content": "The RAG pipeline uses **`BAAI/bge-small-en-v1.5`**, which produces 384-dimensional embeddings. It runs locally through fastembed, so it **doesn't need an API key**. The model is downloaded the first time it's used and then runs on your machine (README.md, docs/architecture.md).\n\nDetails:\n- **Where it's defined:** `agent/src/agent/rag/embedding.py` contains an `Embedder` interface and `FastEmbedder`, which wraps the local model. Queries and passages are encoded differently, which is what the model expects (docs/architecture.md).\n- **How it's used:** At ingestion, document chunks are embedded and stored in Postgres + pgvector. At search time, the query is embedded and the 5 closest chunks by cosine distance are returned (docs/architecture.md).\n- **What does need a key:** Calls to the Claude API, which are billed. You can sign in with `ant auth login` or set `ANTHROPIC_API_KEY` in a `.env` file. The agent also needs Postgres running to start (README.md)."
+  }
+]

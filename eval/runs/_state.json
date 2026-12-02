@@ -1,0 +1,12 @@
+{
+  "metrics": [
+    {"id": "correct", "label": "correct", "kind": "binary"},
+    {"id": "facts", "label": "facts", "kind": "float", "scale": 1},
+    {"id": "cited", "label": "cited", "kind": "binary"}
+  ],
+  "perf_fields": [
+    {"id": "latency_s", "label": "latency", "unit": "s"},
+    {"id": "in_tokens", "label": "in tokens"},
+    {"id": "out_tokens", "label": "out tokens"}
+  ]
+}

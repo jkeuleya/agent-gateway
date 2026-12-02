@@ -1,0 +1,156 @@
+[
+  {
+    "id": "docs-agent-side-search",
+    "tags": ["docs"],
+    "question": "Why does the agent run the documentation search itself instead of the gateway?",
+    "expected_facts": [
+      "The documentation, the embedding model and the vector search live on the Python agent side.",
+      "If the gateway ran it, the gateway would have to call back into the agent (or own the embedding model and the database): a circular dependency for no gain."
+    ],
+    "expected_sources": ["docs/adr/0002-agent-side-retrieval.md"]
+  },
+  {
+    "id": "docs-grpc-stream",
+    "tags": ["docs"],
+    "question": "How do the gateway and the agent talk to each other, and why was that design chosen?",
+    "expected_facts": [
+      "They use one bidirectional gRPC stream per run (AgentService.Run).",
+      "The same stream carries the streamed answer and the tool calls and results, so a run can loop through several tool rounds."
+    ],
+    "expected_sources": ["docs/adr/0001-bidirectional-grpc-stream.md"]
+  },
+  {
+    "id": "docs-embedding-model",
+    "tags": ["docs"],
+    "question": "Which embedding model does the RAG pipeline use, and does it need an API key?",
+    "expected_facts": [
+      "The model is BAAI/bge-small-en-v1.5, run locally with fastembed.",
+      "It needs no API key."
+    ],
+    "expected_sources": ["README.md", "docs/architecture.md"]
+  },
+  {
+    "id": "docs-sse-events",
+    "tags": ["docs"],
+    "question": "What events does POST /v1/ask stream back to the client?",
+    "expected_facts": [
+      "text events carry chunks of the answer.",
+      "A done event carries the citations and the token usage.",
+      "An error event carries a short error message."
+    ],
+    "expected_sources": ["docs/architecture.md", "README.md"]
+  },
+  {
+    "id": "docs-run-timeout",
+    "tags": ["docs"],
+    "question": "What happens if the agent takes too long to answer?",
+    "expected_facts": [
+      "Each run has a deadline set by RUN_TIMEOUT, 60 seconds by default.",
+      "The deadline is passed on to the agent, so the agent stops too.",
+      "The client receives an error event saying the agent did not answer in time."
+    ],
+    "expected_sources": ["docs/architecture.md"]
+  },
+  {
+    "id": "docs-chunking",
+    "tags": ["docs"],
+    "question": "How are the Markdown docs split into chunks before being indexed?",
+    "expected_facts": [
+      "Each section (heading) starts a new chunk.",
+      "Sections longer than 1500 characters are cut between paragraphs.",
+      "Code fences are kept whole."
+    ],
+    "expected_sources": ["docs/architecture.md"]
+  },
+  {
+    "id": "code-question-limit",
+    "tags": ["code"],
+    "question": "What is the longest question the gateway accepts, and in which file is that limit enforced?",
+    "expected_facts": [
+      "Questions are limited to 4000 characters.",
+      "The limit is enforced in gateway/internal/api/handler.go."
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "code-turn-limit",
+    "tags": ["code"],
+    "question": "How many turns can the agent loop take by default, and what happens when the LLM still wants tools after that?",
+    "expected_facts": [
+      "The default limit is 5 turns.",
+      "The run fails with the gRPC status RESOURCE_EXHAUSTED."
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "code-read-file-refusals",
+    "tags": ["code"],
+    "question": "Which files does the read_file tool refuse to read?",
+    "expected_facts": [
+      ".env files are refused, except .env.example.",
+      "Anything under .git is refused.",
+      "Symlinks and binary files are refused.",
+      "Paths outside the repository are refused."
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "code-tool-timeout",
+    "tags": ["code"],
+    "question": "How long can a single gateway tool call run, and how do I change that limit?",
+    "expected_facts": [
+      "The default limit is 5 seconds.",
+      "The TOOL_TIMEOUT environment variable changes it."
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "history-first-commit",
+    "tags": ["history"],
+    "question": "What was the very first commit of this repository, and when was it made?",
+    "expected_facts": [
+      "The first commit is 8790b38, \"chore: add AI-assisted workflow conventions\".",
+      "It was made on 2026-12-01."
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "history-docker",
+    "tags": ["history"],
+    "question": "When was the one-command Docker Compose setup added, and in which commit?",
+    "expected_facts": [
+      "It was added on 2026-12-02.",
+      "The commit is dcbcdc5 (\"build(infra): run the whole stack with one docker compose command\")."
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "mixed-timeout-impl",
+    "tags": ["mixed"],
+    "question": "How is the run timeout implemented in the gateway code, and in which commit was it added?",
+    "expected_facts": [
+      "The HTTP handler wraps the request context with context.WithTimeout using RUN_TIMEOUT.",
+      "It was added in commit 101803d (\"feat(gateway): stream agent answers over SSE with run timeouts\") on 2026-12-01."
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "trap-websockets",
+    "tags": ["trap"],
+    "question": "How do I connect to the gateway with WebSockets?",
+    "expected_facts": [
+      "The gateway does not support WebSockets.",
+      "Answers are streamed with Server-Sent Events from POST /v1/ask instead."
+    ],
+    "expected_sources": []
+  },
+  {
+    "id": "trap-redis",
+    "tags": ["trap"],
+    "question": "What does the project store in Redis?",
+    "expected_facts": [
+      "Nothing: no code in the project uses Redis yet."
+    ],
+    "expected_sources": []
+  }
+]
