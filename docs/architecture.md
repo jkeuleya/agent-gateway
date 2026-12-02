@@ -4,7 +4,7 @@
 
 | Component | Role |
 |---|---|
-| Go gateway (`gateway/`) | Public HTTP API with SSE streaming. Owns everything that touches the outside world at runtime: auth, rate limiting, timeouts, tool execution, metrics. |
+| Go gateway (`gateway/`) | Public HTTP API with SSE streaming. Owns what touches the outside world at runtime: run deadlines, cancellation, and the execution of external tools. |
 | Python agent (`agent/`) | Agent loop and RAG: builds the LLM prompt, decides which tools to call, writes the answer with citations. |
 | Contract (`proto/`) | gRPC definition shared by both services. Generated code lives in `gateway/gen/` and `agent/src/agentgateway/`. |
 

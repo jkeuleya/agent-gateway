@@ -1,7 +1,8 @@
 # agent-gateway
 
-Showcase project: a Go gateway (HTTP/SSE, rate limiting, orchestration, observability)
+Showcase project: a Go gateway (HTTP/SSE, timeouts, parallel tool execution)
 in front of Python AI services (agent loop, RAG, evaluation harness), talking over gRPC.
+The roadmap is done; its "Later" list holds the next ideas.
 Project overview and progress: see the roadmap in `README.md`; work on the first
 unchecked item and tick it when done.
 

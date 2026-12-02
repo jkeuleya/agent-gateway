@@ -1,50 +1,103 @@
 # agent-gateway
 
-A production-minded platform for running LLM agents: a **Go gateway** handles
-traffic, concurrency, and observability, while **Python services** handle the
-AI side: agent loop, retrieval-augmented generation (RAG), and evaluation.
+A question-answering assistant for this repository, built the way an LLM
+service runs in production: a **Go gateway** handles the traffic (HTTP
+streaming, timeouts, cancellation, parallel tool execution), and a **Python
+agent** handles the AI side (agent loop, retrieval-augmented generation
+with Claude). An **evaluation harness** measures how often it answers
+correctly.
 
-The demo use case is a question-answering assistant over technical
-documentation that cites its sources and calls tools.
-
-> **Status:** work in progress. See the [roadmap](#roadmap).
+Ask it about the project and it searches the docs, reads the code, checks
+the git history, and answers with its sources.
 
 ## Why this project
 
-Prototyping an agent in a notebook is easy. Running one reliably is not. This
-project focuses on the parts that matter in production:
+Prototyping an agent in a notebook is easy. Running one reliably is not.
+This project focuses on the parts that matter in production:
 
-- **Streaming** responses to clients (Server-Sent Events)
-- **Resilience**: timeouts, retries, cancellation, rate limiting
-- **Concurrency**: parallel tool calls
-- **Observability**: latency, token cost, and tool failure metrics
-- **Measured quality**: an evaluation harness instead of "it looks right"
+- **Streaming**: answers reach the client token by token over Server-Sent
+  Events, through one bidirectional gRPC stream between the two services.
+- **Resilience**: a deadline per run that reaches the agent, cancellation
+  when the client leaves, a timeout per tool call, graceful shutdown, and
+  tool failures returned to the LLM instead of failing the run.
+- **Concurrency**: the tool calls of one turn run in parallel.
+- **Safe tools**: the code-reading tool is confined to the repository and
+  never reads secrets.
+- **Measured quality**: an [evaluation](eval/README.md) of 15 questions
+  graded by a judge model, instead of "it looks right".
 
 ## Architecture
 
 ```mermaid
 flowchart LR
     C[Client] -- HTTP + SSE --> G[Go gateway]
-    G -- gRPC --> A[Python agent service]
-    G --> T[Tools]
+    G -- gRPC stream --> A[Python agent]
+    G --> T[Tools: read_file, git_log]
     A --> R[(Postgres + pgvector)]
-    A --> L[LLM provider]
-    G --> M[Prometheus / OpenTelemetry]
+    A --> L[Claude API]
 ```
 
 | Component | Language | Responsibility |
 |---|---|---|
-| `gateway/` | Go | Public API, SSE streaming, auth, rate limiting, orchestration, tool execution, metrics |
-| `agent/` | Python | Agent loop (plan, call tools, observe), RAG pipeline, LLM calls |
-| `eval/` | Python | Evaluation harness: test questions, a judge model, scores and cost ([results](eval/README.md#results)) |
-| `proto/` | Protobuf | gRPC contract between the gateway and the agent service |
+| `gateway/` | Go | Public API, SSE streaming, run deadlines and cancellation, parallel execution of the code and git tools |
+| `agent/` | Python | Agent loop, RAG (local embeddings, pgvector search), Claude calls |
+| `eval/` | Python | Evaluation harness: test questions, a judge model, scores and cost |
+| `proto/` | Protobuf | gRPC contract between the gateway and the agent |
 
 How a request flows through the system: [docs/architecture.md](docs/architecture.md).
-Design decisions: [docs/adr/](docs/adr/).
+
+Design decisions:
+
+- [ADR 0001](docs/adr/0001-bidirectional-grpc-stream.md): one bidirectional
+  gRPC stream per run, and the gateway runs the tools.
+- [ADR 0002](docs/adr/0002-agent-side-retrieval.md): the agent runs the
+  documentation search itself.
 
 ## Tech stack
 
-Go · Python · gRPC · Postgres + pgvector · Redis · Prometheus · OpenTelemetry · Docker Compose
+Go · Python · gRPC + Protobuf · Claude (Anthropic SDK) · Postgres + pgvector ·
+fastembed · Docker Compose
+
+## Example
+
+```console
+$ curl -N -X POST localhost:8080/v1/ask \
+    -d '{"question": "What happens if the agent takes too long to answer? Answer in 3 sentences."}'
+event: text
+data: {"text":"Each run"}
+
+event: text
+data: {"text":" has"}
+
+event: text
+data: {"text":" a deadline set"}
+
+...
+
+event: done
+data: {"citations":[{"source":"docs/architecture.md","snippet":"Timeouts and cancellation: ..."}, ...],"usage":{"input_tokens":2062,"output_tokens":230}}
+```
+
+Put together, the answer reads:
+
+> Each run has a deadline set by `RUN_TIMEOUT`, and the gateway passes that
+> deadline to the agent over gRPC (docs/architecture.md). When the deadline
+> is reached, the run stops and the client gets an error event saying "the
+> agent did not answer in time" (docs/architecture.md). The HTTP server
+> deliberately sets no `WriteTimeout`, so `RUN_TIMEOUT` is the only limit on
+> how long an answer can stream (docs/architecture.md).
+
+Behind it, Claude asked for one `search_docs` call, the agent found the
+closest passages in pgvector, and Claude answered from them: two Claude
+calls, 3.5 seconds.
+
+## Results
+
+On 15 test questions about the docs, the code and the history, including
+two trap questions about features that do not exist, the assistant
+(Claude Opus 5.5) answers **12 correctly (80%)**, for about 6 cents per
+question. The [evaluation write-up](eval/README.md#results) shows the
+method, the failures and what they reveal.
 
 ## Quick start
 
@@ -117,9 +170,13 @@ Generated code is committed, so `make proto` is only needed after editing
 - [x] Gateway tools (code and git history) run in parallel
 - [x] One-command setup with Docker Compose
 - [x] Evaluation harness and results
-- [ ] Polished README and public repository
+- [x] Polished README and public repository
 
 Later:
 
+- Raise the turn limit for code questions, which can run out of turns
+  (found by the evaluation)
+- Keep the text Claude writes between tool calls out of the final answer
+  (found by the evaluation)
 - Rate limiting, per client and overall
 - Metrics and tracing (Prometheus, OpenTelemetry)
