@@ -2,7 +2,10 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"log/slog"
 	"net"
 	"testing"
 	"time"
@@ -14,6 +17,7 @@ import (
 	"google.golang.org/grpc/test/bufconn"
 
 	pb "github.com/jkeuleya/agent-gateway/gateway/gen/agentgateway/v1"
+	"github.com/jkeuleya/agent-gateway/gateway/internal/tools"
 )
 
 type serverStream = grpc.BidiStreamingServer[pb.RunRequest, pb.RunResponse]
@@ -32,7 +36,18 @@ func (f *fakeAgent) Run(stream serverStream) error {
 	return f.script(req.GetStart(), stream)
 }
 
-// newClient serves a fake agent in memory and returns a Client for it.
+// echo is a gateway tool that returns its arguments.
+var echo = tools.Tool{
+	Name:        "echo",
+	Description: "Repeat the arguments.",
+	Schema:      `{"type":"object"}`,
+	Run: func(_ context.Context, args json.RawMessage) (any, error) {
+		return args, nil
+	},
+}
+
+// newClient serves a fake agent in memory and returns a Client for it,
+// offering the echo tool.
 func newClient(t *testing.T, script func(*pb.StartRun, serverStream) error) *Client {
 	t.Helper()
 	listener := bufconn.Listen(1 << 20)
@@ -50,7 +65,8 @@ func newClient(t *testing.T, script func(*pb.StartRun, serverStream) error) *Cli
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
-	return NewClient(conn)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	return NewClient(conn, tools.NewSet(time.Second, log, echo))
 }
 
 func text(s string) *pb.RunResponse {
@@ -94,6 +110,10 @@ func TestRunStreamsTextAndReturnsResult(t *testing.T) {
 		gotStart.GetMessages()[0].GetRole() != pb.Role_ROLE_USER {
 		t.Errorf("StartRun = %v", gotStart)
 	}
+	if tools := gotStart.GetTools(); len(tools) != 1 || tools[0].GetName() != "echo" ||
+		tools[0].GetDescription() != echo.Description || tools[0].GetInputSchemaJson() != echo.Schema {
+		t.Errorf("offered tools = %v, want echo", tools)
+	}
 	if want := []string{"Hello ", "world."}; !equal(texts, want) {
 		t.Errorf("texts = %q, want %q", texts, want)
 	}
@@ -106,11 +126,14 @@ func TestRunStreamsTextAndReturnsResult(t *testing.T) {
 	}
 }
 
-func TestRunRejectsToolCallsSinceNoToolsExist(t *testing.T) {
+func TestRunRunsTheToolCalls(t *testing.T) {
 	var gotResults []*pb.ToolResult
 	client := newClient(t, func(_ *pb.StartRun, stream serverStream) error {
 		calls := &pb.RunResponse{Event: &pb.RunResponse_ToolCalls{ToolCalls: &pb.ToolCalls{
-			Calls: []*pb.ToolCall{{CallId: "c1", Name: "weather", ArgumentsJson: "{}"}},
+			Calls: []*pb.ToolCall{
+				{CallId: "c1", Name: "echo", ArgumentsJson: `{"say":"hi"}`},
+				{CallId: "c2", Name: "weather", ArgumentsJson: "{}"},
+			},
 		}}}
 		if err := stream.Send(calls); err != nil {
 			return err
@@ -123,11 +146,12 @@ func TestRunRejectsToolCallsSinceNoToolsExist(t *testing.T) {
 		return stream.Send(completed(&pb.RunCompleted{}))
 	})
 
-	if _, err := client.Run(t.Context(), "run-1", "Weather?", collect(new([]string))); err != nil {
+	if _, err := client.Run(t.Context(), "run-1", "Echo?", collect(new([]string))); err != nil {
 		t.Fatal(err)
 	}
-	if len(gotResults) != 1 || gotResults[0].GetCallId() != "c1" ||
-		gotResults[0].GetError() != "unknown tool: weather" {
+	if len(gotResults) != 2 ||
+		gotResults[0].GetCallId() != "c1" || gotResults[0].GetOutputJson() != `{"say":"hi"}` ||
+		gotResults[1].GetCallId() != "c2" || gotResults[1].GetError() != "unknown tool: weather" {
 		t.Errorf("tool results = %v", gotResults)
 	}
 }

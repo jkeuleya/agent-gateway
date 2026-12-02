@@ -71,6 +71,11 @@ curl -N -X POST localhost:8080/v1/ask -d '{"question": "Who runs the tools?"}'
 The stream is a series of `text` events with chunks of the answer, then
 either a `done` event (citations and token usage) or an `error` event.
 
+Besides searching the docs, Claude can ask the gateway to read the
+repository's code (`read_file`) and its history (`git_log`), so a question
+such as "how is the run timeout implemented, and when was it added?" gets an
+answer from the docs, the code and the commits.
+
 The RAG corpus is this repository's own documentation. Ingestion splits it
 into chunks, embeds them locally with fastembed (`BAAI/bge-small-en-v1.5`,
 downloaded once, no API key) and replaces the chunks stored in Postgres.

@@ -16,8 +16,9 @@ unchecked item and tick it when done.
 - Go is installed in `~/.local/go/bin` (may not be on `PATH`).
 - Gateway: `cmd/gateway` (entry point, env config), `internal/api` (HTTP
   handlers, SSE writer: `POST /v1/ask`, `GET /healthz`), `internal/agent`
-  (gRPC client for `Run`; answers every tool call with "unknown tool" until
-  gateway tools exist). Tests use `bufconn` and `httptest`, no network.
+  (gRPC client for `Run`), `internal/tools` (`Set` runs tool calls in
+  parallel with a per-call timeout; tools `read_file` over an `os.Root`
+  and `git_log`). Tests use `bufconn`, `httptest` and temp dirs, no network.
 - Agent package `agent/src/agent/`: `llm.py` (provider-neutral types and
   interfaces), `loop.py` (agent loop), `server.py` (gRPC servicer),
   `claude.py` (Claude adapter, Anthropic SDK), `logs.py` (console log setup),

@@ -11,6 +11,7 @@ import (
 	"google.golang.org/grpc"
 
 	pb "github.com/jkeuleya/agent-gateway/gateway/gen/agentgateway/v1"
+	"github.com/jkeuleya/agent-gateway/gateway/internal/tools"
 )
 
 // ErrIncomplete means the agent closed the stream without a RunCompleted.
@@ -34,14 +35,16 @@ type Result struct {
 	Usage     Usage      `json:"usage"`
 }
 
-// Client starts runs on the agent service.
+// Client starts runs on the agent service and runs the tools it asks for.
 type Client struct {
-	stub pb.AgentServiceClient
+	stub  pb.AgentServiceClient
+	tools *tools.Set
 }
 
-// NewClient returns a Client using conn, which it does not close.
-func NewClient(conn grpc.ClientConnInterface) *Client {
-	return &Client{stub: pb.NewAgentServiceClient(conn)}
+// NewClient returns a Client using conn, which it does not close, offering
+// the agent the given tools.
+func NewClient(conn grpc.ClientConnInterface, tools *tools.Set) *Client {
+	return &Client{stub: pb.NewAgentServiceClient(conn), tools: tools}
 }
 
 // Run asks the agent to answer question and calls onText with each chunk of
@@ -61,6 +64,7 @@ func (c *Client) Run(
 	start := &pb.RunRequest{Payload: &pb.RunRequest_Start{Start: &pb.StartRun{
 		RunId:    runID,
 		Messages: []*pb.Message{{Role: pb.Role_ROLE_USER, Content: question}},
+		Tools:    c.definitions(),
 	}}}
 	if err := send(stream, start); err != nil {
 		return Result{}, err
@@ -80,7 +84,7 @@ func (c *Client) Run(
 				return Result{}, err
 			}
 		case *pb.RunResponse_ToolCalls:
-			if err := send(stream, rejectAll(event.ToolCalls)); err != nil {
+			if err := send(stream, c.runTools(ctx, runID, event.ToolCalls)); err != nil {
 				return Result{}, err
 			}
 		case *pb.RunResponse_Completed:
@@ -105,15 +109,33 @@ func send(stream runStream, req *pb.RunRequest) error {
 	return err
 }
 
-// rejectAll answers every call with an error, since the gateway offers no
-// tools yet: the LLM sees the failure and can answer without them.
-func rejectAll(calls *pb.ToolCalls) *pb.RunRequest {
-	results := make([]*pb.ToolResult, 0, len(calls.GetCalls()))
-	for _, call := range calls.GetCalls() {
-		results = append(results, &pb.ToolResult{
-			CallId:  call.GetCallId(),
-			Outcome: &pb.ToolResult_Error{Error: "unknown tool: " + call.GetName()},
+func (c *Client) definitions() []*pb.ToolDefinition {
+	var defs []*pb.ToolDefinition
+	for _, t := range c.tools.Definitions() {
+		defs = append(defs, &pb.ToolDefinition{
+			Name: t.Name, Description: t.Description, InputSchemaJson: t.Schema,
 		})
+	}
+	return defs
+}
+
+// runTools runs one batch of tool calls, in parallel, and wraps the results.
+func (c *Client) runTools(ctx context.Context, runID string, batch *pb.ToolCalls) *pb.RunRequest {
+	calls := make([]tools.Call, 0, len(batch.GetCalls()))
+	for _, call := range batch.GetCalls() {
+		calls = append(calls, tools.Call{
+			ID: call.GetCallId(), Name: call.GetName(), Arguments: call.GetArgumentsJson(),
+		})
+	}
+	results := make([]*pb.ToolResult, 0, len(calls))
+	for _, r := range c.tools.Run(ctx, runID, calls) {
+		result := &pb.ToolResult{CallId: r.CallID}
+		if r.Error != "" {
+			result.Outcome = &pb.ToolResult_Error{Error: r.Error}
+		} else {
+			result.Outcome = &pb.ToolResult_OutputJson{OutputJson: r.Output}
+		}
+		results = append(results, result)
 	}
 	return &pb.RunRequest{Payload: &pb.RunRequest_ToolResults{
 		ToolResults: &pb.ToolResults{Results: results},

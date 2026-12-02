@@ -58,12 +58,15 @@ The gateway lives in `gateway/` and is split into small packages:
 |---|---|
 | `cmd/gateway` | Entry point: reads the configuration, connects to the agent, serves HTTP and shuts down gracefully on SIGINT/SIGTERM (running answers get up to `RUN_TIMEOUT` to finish). |
 | `internal/api` | HTTP handlers and the SSE writer. |
-| `internal/agent` | gRPC client for `AgentService.Run`: sends `StartRun`, forwards text, answers `ToolCalls` and returns the citations and usage. |
+| `internal/agent` | gRPC client for `AgentService.Run`: sends `StartRun` with the tool definitions, forwards text, runs each `ToolCalls` batch and returns the citations and usage. |
+| `internal/tools` | The tools the gateway runs for the LLM, and their parallel execution. |
 
 Configuration comes from the environment: `GATEWAY_ADDRESS` (default
 `127.0.0.1:8080`), `AGENT_ADDRESS` (default `127.0.0.1:50051`) and
-`RUN_TIMEOUT` (default `60s`). The gRPC connection is lazy, so the gateway
-starts even if the agent is not up yet.
+`RUN_TIMEOUT` (default `60s`), `REPO_DIR` (the repository the tools read,
+default `..` since the gateway runs from `gateway/`) and `TOOL_TIMEOUT`
+(default `5s`). The gRPC connection is lazy, so the gateway starts even if
+the agent is not up yet.
 
 HTTP API:
 
@@ -94,14 +97,38 @@ Error events:
 | Agent unreachable (`UNAVAILABLE`) | `the agent is unavailable` |
 | Anything else (turn limit, protocol error, stream ended without `RunCompleted`) | `the run failed` |
 
-The gateway has no tools yet: every `ToolCalls` item is answered with the
-error `unknown tool: NAME`, so the LLM can carry on without it. Logs use
-`slog` (one line per run start and end, with duration, citation count and
-tokens), never the question text.
+### Tools
+
+The documentation search (`search_docs`) runs in the agent (ADR 0002). The
+gateway runs the other tools, which give the assistant what the indexed docs
+cannot: the code as it is now, and its history.
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `read_file` | `path`, relative to the repository root (`.` for the root) | A file's content (`path`, `content`, `truncated` past 64 KB), or a directory's entries (directories end with `/`, at most 200) |
+| `git_log` | optional `path` and `limit` (1 to 50, default 10) | The latest commits, newest first: `commit` (short hash), `date`, `subject` |
+
+All the calls of one `ToolCalls` batch run in parallel, one goroutine each,
+and their results go back in call order. Each call has its own
+`TOOL_TIMEOUT`. A failure never fails the run: an unknown tool, invalid
+arguments (unknown fields are refused, so a typo is reported), an error, a
+timeout or even a panic becomes an error result that the LLM can react to.
+
+`read_file` reads through an `os.Root`, which refuses any path that leaves
+the repository, through `..` or a symlink. It also refuses `.env` files
+(except `.env.example`), anything under `.git`, symlinks and binary files,
+and leaves them out of directory listings. `git_log` passes the path after
+`--` with `--literal-pathspecs`, so it is never read as an option or as git
+pathspec magic.
+
+Logs use `slog`: one line per run start and end (duration, citation count,
+tokens) and one per tool call (name, duration, error), never the question
+text or the tool arguments.
 
 Tests (`go test ./...`) need no network: the client tests serve a fake agent
-over an in-memory gRPC connection (`bufconn`), and the handler tests use a
-fake runner with `httptest`.
+over an in-memory gRPC connection (`bufconn`), the handler tests use a fake
+runner with `httptest`, and the tool tests use temporary directories and
+git repositories.
 
 ## Python agent
 

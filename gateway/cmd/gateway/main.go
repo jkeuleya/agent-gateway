@@ -2,7 +2,8 @@
 // the Python agent service over gRPC.
 //
 // Environment: GATEWAY_ADDRESS (default 127.0.0.1:8080), AGENT_ADDRESS
-// (default 127.0.0.1:50051), RUN_TIMEOUT (default 60s).
+// (default 127.0.0.1:50051), RUN_TIMEOUT (default 60s), REPO_DIR (the
+// repository the tools read, default ..) and TOOL_TIMEOUT (default 5s).
 package main
 
 import (
@@ -20,6 +21,7 @@ import (
 
 	"github.com/jkeuleya/agent-gateway/gateway/internal/agent"
 	"github.com/jkeuleya/agent-gateway/gateway/internal/api"
+	"github.com/jkeuleya/agent-gateway/gateway/internal/tools"
 )
 
 func main() {
@@ -36,6 +38,13 @@ func run(log *slog.Logger) error {
 		return err
 	}
 
+	repo, err := os.OpenRoot(cfg.repoDir)
+	if err != nil {
+		return err
+	}
+	defer repo.Close()
+	toolSet := tools.NewSet(cfg.toolTimeout, log, tools.ReadFile(repo), tools.GitLog(cfg.repoDir))
+
 	// Connects lazily: the gateway starts even if the agent is not up yet.
 	// Plaintext is fine on localhost; across machines this needs TLS.
 	conn, err := grpc.NewClient(cfg.agentAddress,
@@ -47,7 +56,7 @@ func run(log *slog.Logger) error {
 
 	server := &http.Server{
 		Addr:              cfg.address,
-		Handler:           api.New(agent.NewClient(conn), cfg.runTimeout, log),
+		Handler:           api.New(agent.NewClient(conn, toolSet), cfg.runTimeout, log),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       time.Minute,
 		// No WriteTimeout: answers stream for as long as RUN_TIMEOUT allows,
@@ -60,7 +69,8 @@ func run(log *slog.Logger) error {
 	failed := make(chan error, 1)
 	go func() { failed <- server.ListenAndServe() }()
 	log.Info("gateway listening",
-		"address", cfg.address, "agent", cfg.agentAddress, "run_timeout", cfg.runTimeout)
+		"address", cfg.address, "agent", cfg.agentAddress, "run_timeout", cfg.runTimeout,
+		"repo", repo.Name(), "tool_timeout", cfg.toolTimeout)
 
 	select {
 	case err := <-failed:
