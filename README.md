@@ -180,3 +180,7 @@ Later:
   (found by the evaluation)
 - Rate limiting, per client and overall
 - Metrics and tracing (Prometheus, OpenTelemetry)
+
+## License
+
+[MIT](LICENSE)
