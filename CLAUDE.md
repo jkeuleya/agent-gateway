@@ -28,7 +28,9 @@ unchecked item and tick it when done.
   Tests in `agent/tests/` use the scripted `FakeLLM` and `FakeEmbedder`/`FakeRetriever` from
   `tests/fakes.py` and a fake Anthropic client in `test_claude.py`; never call
   the real API in tests.
-- Postgres + pgvector: `docker compose up -d --wait`, on `127.0.0.1:55432`
+- Full stack in Docker: `docker compose up --build` (needs `ANTHROPIC_API_KEY`
+  in `.env`; `--wait` hangs on compose v2.6 because of the one-shot `ingest`).
+- Postgres + pgvector alone: `docker compose up -d --wait postgres`, on `127.0.0.1:55432`
   (5432 is taken by a local Postgres). DB tests skip unless `DATABASE_URL`
   is set: `DATABASE_URL=postgresql://agent:agent@127.0.0.1:55432/agent`.
 - Real Claude calls cost money: ask the user before running the agent live.

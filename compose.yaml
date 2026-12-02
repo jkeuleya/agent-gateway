@@ -1,4 +1,6 @@
-# Local development services: `docker compose up -d`.
+# The whole stack: `docker compose up --build --wait`, then ask on
+# http://127.0.0.1:8080/v1/ask. For development, start only the database:
+# `docker compose up -d --wait postgres`.
 services:
   postgres:
     # Postgres with the pgvector extension, for the RAG chunk store.
@@ -17,6 +19,44 @@ services:
       test: ["CMD", "pg_isready", "-U", "agent"]
       interval: 2s
       retries: 15
+
+  ingest:
+    # One-shot job: index the docs, then exit. Runs on every `up`.
+    build: ./agent
+    image: agent-gateway-agent
+    working_dir: /corpus # sources are recorded as repository paths
+    command: ["python", "-m", "agent.rag.ingest", "README.md", "docs"]
+    environment:
+      DATABASE_URL: postgresql://agent:agent@postgres:5432/agent
+    volumes:
+      - ./README.md:/corpus/README.md:ro
+      - ./docs:/corpus/docs:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  agent:
+    image: agent-gateway-agent
+    environment:
+      DATABASE_URL: postgresql://agent:agent@postgres:5432/agent
+      # Read from .env (see .env.example). Not published on the host:
+      # only the gateway talks to the agent.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    depends_on:
+      ingest:
+        condition: service_completed_successfully
+
+  gateway:
+    build: ./gateway
+    environment:
+      AGENT_ADDRESS: agent:50051
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # read_file and git_log read the repository; read-only.
+      - .:/repo:ro
+    depends_on:
+      - agent
 
 volumes:
   pgdata:

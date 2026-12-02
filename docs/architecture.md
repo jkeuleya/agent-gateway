@@ -130,6 +130,21 @@ over an in-memory gRPC connection (`bufconn`), the handler tests use a fake
 runner with `httptest`, and the tool tests use temporary directories and
 git repositories.
 
+## Running the stack
+
+`compose.yaml` runs everything with `docker compose up --build`:
+
+| Service | Role |
+|---|---|
+| `postgres` | Postgres + pgvector, on `127.0.0.1:55432` |
+| `ingest` | One-shot job, from the agent image: indexes `README.md` and `docs/`, then exits. The agent starts only once it succeeded. |
+| `agent` | The Python agent (`agent/Dockerfile`), reachable only from the other containers. `ANTHROPIC_API_KEY` comes from `.env`. |
+| `gateway` | The Go gateway (`gateway/Dockerfile`), on `127.0.0.1:8080`, with the repository mounted read-only at `/repo` for its tools |
+
+The agent image bakes in the embedding model, so containers start without
+downloading anything, and runs as a non-root user; the gateway is a static
+binary on Alpine (with git, for `git_log`), running as `nobody`.
+
 ## Python agent
 
 The agent service lives in `agent/src/agent/` and is split so that the LLM

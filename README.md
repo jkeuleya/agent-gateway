@@ -46,19 +46,14 @@ Design decisions: [docs/adr/](docs/adr/).
 
 Go · Python · gRPC · Postgres + pgvector · Redis · Prometheus · OpenTelemetry · Docker Compose
 
-## Development
+## Quick start
 
-Requirements: Go 1.27+, Python 3.14+ with [uv](https://docs.astral.sh/uv/), Docker.
+Requirements: Docker, and an [Anthropic API key](https://platform.claude.com/)
+(answers call the Claude API, which is billed).
 
 ```bash
-make proto                         # lint the contract, regenerate Go and Python code
-(cd gateway && go build ./... && go test ./...)  # build and test the gateway
-(cd agent && uv sync)              # install the agent's dependencies
-(cd agent && uv run pytest)        # run the agent's tests (no API key needed)
-docker compose up -d --wait        # start Postgres + pgvector on 127.0.0.1:55432
-uv run --project agent python -m agent.rag.ingest README.md docs  # index the docs
-(cd agent && uv run python -m agent)  # serve the agent on 127.0.0.1:50051 (calls Claude)
-(cd gateway && go run ./cmd/gateway)  # serve the HTTP API on 127.0.0.1:8080
+cp .env.example .env          # then fill in ANTHROPIC_API_KEY
+docker compose up --build     # Postgres, docs indexing, agent and gateway
 ```
 
 Ask a question; the answer streams back as Server-Sent Events (`-N` turns
@@ -75,6 +70,23 @@ Besides searching the docs, Claude can ask the gateway to read the
 repository's code (`read_file`) and its history (`git_log`), so a question
 such as "how is the run timeout implemented, and when was it added?" gets an
 answer from the docs, the code and the commits.
+
+## Development
+
+Requirements: Go 1.27+, Python 3.14+ with [uv](https://docs.astral.sh/uv/), Docker.
+To run the services from source, stop the Docker stack first
+(`docker compose down`): they use the same ports.
+
+```bash
+make proto                         # lint the contract, regenerate Go and Python code
+(cd gateway && go build ./... && go test ./...)  # build and test the gateway
+(cd agent && uv sync)              # install the agent's dependencies
+(cd agent && uv run pytest)        # run the agent's tests (no API key needed)
+docker compose up -d --wait postgres  # start only Postgres + pgvector on 127.0.0.1:55432
+uv run --project agent python -m agent.rag.ingest README.md docs  # index the docs
+(cd agent && uv run python -m agent)  # serve the agent on 127.0.0.1:50051 (calls Claude)
+(cd gateway && go run ./cmd/gateway)  # serve the HTTP API on 127.0.0.1:8080
+```
 
 The RAG corpus is this repository's own documentation. Ingestion splits it
 into chunks, embeds them locally with fastembed (`BAAI/bge-small-en-v1.5`,
@@ -100,7 +112,12 @@ Generated code is committed, so `make proto` is only needed after editing
 - [x] Repository skeleton and gRPC contract
 - [x] Python agent service with RAG
 - [x] Go gateway with SSE streaming and timeouts
-- [ ] Parallel tool execution and rate limiting
-- [ ] Metrics and tracing
+- [x] Gateway tools (code and git history) run in parallel
+- [x] One-command setup with Docker Compose
 - [ ] Evaluation harness and results
-- [ ] One-command setup with Docker Compose
+- [ ] Polished README and public repository
+
+Later:
+
+- Rate limiting, per client and overall
+- Metrics and tracing (Prometheus, OpenTelemetry)
